@@ -1,0 +1,39 @@
+# Tesira Web – Container für die Synology (Container Manager > Projekt)
+#
+# Vor dem Start die IP des Tesira in TESIRA_HOST eintragen (oder in .env).
+# Die Webseite ist danach unter http://<synology-ip>:8080 erreichbar.
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+    image: tesira-web:latest
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    environment:
+      BRIDGE_URL: ws://bridge:8081/
+    volumes:
+      - ./data:/var/www/data
+    depends_on:
+      - bridge
+    restart: unless-stopped
+
+  bridge:
+    build:
+      context: .
+      dockerfile: docker/bridge/Dockerfile
+    image: tesira-bridge:latest
+    environment:
+      TESIRA_HOST: ${TESIRA_HOST:-192.168.1.100}
+      TESIRA_PORT: ${TESIRA_PORT:-23}
+      METER_RATE: ${METER_RATE:-100}
+      ALLOW_RAW: ${ALLOW_RAW:-1}
+    restart: unless-stopped
+
+  # Optional: Simulator statt echtem Tesira
+  #   TESIRA_HOST=simulator TESIRA_PORT=2323 docker compose --profile sim up
+  simulator:
+    image: tesira-bridge:latest
+    command: ["php", "/app/tools/tesira-sim.php", "0.0.0.0:2323"]
+    profiles: ["sim"]

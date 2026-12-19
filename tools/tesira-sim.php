@@ -1,0 +1,260 @@
+<?php
+/**
+ * Einfacher Tesira-TTP-Simulator zum Testen ohne echtes Gerät.
+ *
+ *   php tools/tesira-sim.php [listen]   (Standard 0.0.0.0:2323)
+ *
+ * Kann: Telnet-Optionsverhandlung, Echo, get/set/increment/decrement/toggle,
+ * subscribe/unsubscribe (Meter-Attribute liefern zufällige Pegel),
+ * DEVICE get version. Unbekannte Blöcke werden automatisch angelegt.
+ */
+
+$listen = isset($argv[1]) ? $argv[1] : '0.0.0.0:2323';
+$server = stream_socket_server('tcp://' . $listen, $errno, $errstr);
+if (!$server) {
+    fwrite(STDERR, "Simulator nicht startbar: $errstr\n");
+    exit(1);
+}
+stream_set_blocking($server, false);
+echo "Tesira-Simulator lauscht auf $listen\n";
+
+$state = [];        // "tag|attr|index" => value
+$clients = [];      // id => [stream, buf, subs => [token => [key, rate, next, isMeter]]]
+$nextId = 1;
+
+function defaults($tag, $attr)
+{
+    switch ($attr) {
+        case 'level': return -20.0;
+        case 'mute': return false;
+        case 'minLevel': return -100.0;
+        case 'maxLevel': return 12.0;
+        case 'label': return $tag;
+        case 'state': return false;
+        case 'sourceSelection': return 1;
+        default: return 0;
+    }
+}
+
+function isMeter($tag, $attr)
+{
+    return ($attr === 'level' || $attr === 'levels' || $attr === 'peak')
+        && stripos($tag, 'meter') !== false;
+}
+
+function fmt($v)
+{
+    if (is_bool($v)) {
+        return $v ? 'true' : 'false';
+    }
+    if (is_float($v)) {
+        return sprintf('%.6f', $v);
+    }
+    if (is_int($v)) {
+        return (string)$v;
+    }
+    return '"' . $v . '"';
+}
+
+function parseVal($s)
+{
+    if ($s === 'true') {
+        return true;
+    }
+    if ($s === 'false') {
+        return false;
+    }
+    if (is_numeric($s)) {
+        return strpos($s, '.') !== false || strpos($s, 'e') !== false ? (float)$s : (float)$s;
+    }
+    return trim($s, '"');
+}
+
+function tokenize($line)
+{
+    preg_match_all('/"((?:[^"\\\\]|\\\\.)*)"|(\S+)/', $line, $m, PREG_SET_ORDER);
+    $out = [];
+    foreach ($m as $x) {
+        $out[] = isset($x[2]) && $x[2] !== '' ? $x[2] : stripcslashes($x[1]);
+    }
+    return $out;
+}
+
+function publish($token, $v)
+{
+    return '! "publishToken":"' . $token . '" "value":' . fmt($v) . "\r\n";
+}
+
+function meterValue()
+{
+    static $t = 0;
+    $t += 0.15;
+    return round(-30 + 18 * sin($t) + mt_rand(-40, 40) / 10, 1);
+}
+
+function handle($id, $line)
+{
+    global $state, $clients;
+    $c = &$clients[$id];
+    $out = $line . "\r\n"; // Echo wie beim echten Gerät
+    $p = tokenize($line);
+    if (count($p) < 2) {
+        return $out . "-ERR address not found: {}\r\n";
+    }
+    $tag = $p[0];
+    $cmd = $p[1];
+    if ($tag === 'DEVICE' && $cmd === 'get') {
+        return $out . "+OK \"value\":\"5.7.0.0 (Simulator)\"\r\n";
+    }
+    if ($tag === 'SESSION') {
+        return $out . "+OK\r\n";
+    }
+    $attr = isset($p[2]) ? $p[2] : '';
+    $rest = array_slice($p, 3);
+
+    switch ($cmd) {
+        case 'get':
+            $idx = implode(' ', array_filter($rest, 'is_numeric'));
+            $key = "$tag|$attr|$idx";
+            if (!array_key_exists($key, $state)) {
+                $state[$key] = isMeter($tag, $attr) ? meterValue() : defaults($tag, $attr);
+            }
+            return $out . '+OK "value":' . fmt($state[$key]) . "\r\n";
+
+        case 'set':
+        case 'increment':
+        case 'decrement':
+        case 'toggle':
+            if ($cmd === 'toggle') {
+                $idx = implode(' ', $rest);
+                $val = null;
+            } else {
+                $val = parseVal(array_pop($rest));
+                $idx = implode(' ', $rest);
+            }
+            $key = "$tag|$attr|$idx";
+            $cur = array_key_exists($key, $state) ? $state[$key] : defaults($tag, $attr);
+            if ($cmd === 'set') {
+                $new = $val;
+            } elseif ($cmd === 'increment') {
+                $new = $cur + $val;
+            } elseif ($cmd === 'decrement') {
+                $new = $cur - $val;
+            } else {
+                $new = !$cur;
+            }
+            if ($attr === 'level' && is_float($new)) {
+                $new = max(-100.0, min(12.0, $new));
+            }
+            $state[$key] = $new;
+            notify($key);
+            return $out . "+OK\r\n";
+
+        case 'subscribe':
+            // tag subscribe attr [index...] token [rate]
+            $nums = [];
+            $token = null;
+            $rate = 100;
+            foreach ($rest as $r) {
+                if ($token === null && is_numeric($r)) {
+                    $nums[] = $r;
+                } elseif ($token === null) {
+                    $token = $r;
+                } else {
+                    $rate = (int)$r;
+                }
+            }
+            if ($token === null) {
+                $token = $tag . '_' . $attr;
+            }
+            $idx = implode(' ', $nums);
+            $key = "$tag|$attr|$idx";
+            $meter = isMeter($tag, $attr);
+            if (!array_key_exists($key, $state)) {
+                $state[$key] = $meter ? meterValue() : defaults($tag, $attr);
+            }
+            $c['subs'][$token] = ['key' => $key, 'rate' => max(20, $rate) / 1000, 'next' => 0, 'meter' => $meter];
+            return $out . "+OK\r\n" . publish($token, $state[$key]);
+
+        case 'unsubscribe':
+            $token = end($rest);
+            unset($c['subs'][$token]);
+            return $out . "+OK\r\n";
+    }
+    return $out . "-ERR Unknown command\r\n";
+}
+
+/** Nicht-Meter-Änderungen sofort an alle Abonnenten melden. */
+function notify($key)
+{
+    global $clients, $state;
+    foreach ($clients as $id => $c) {
+        foreach ($c['subs'] as $token => $s) {
+            if ($s['key'] === $key && !$s['meter']) {
+                @fwrite($c['stream'], publish($token, $state[$key]));
+            }
+        }
+    }
+}
+
+while (true) {
+    $read = [$server];
+    foreach ($clients as $c) {
+        $read[] = $c['stream'];
+    }
+    $w = $e = null;
+    @stream_select($read, $w, $e, 0, 20000);
+
+    foreach ($read as $s) {
+        if ($s === $server) {
+            $conn = stream_socket_accept($server, 0);
+            if ($conn) {
+                stream_set_blocking($conn, false);
+                $id = $nextId++;
+                $clients[$id] = ['stream' => $conn, 'buf' => '', 'subs' => []];
+                // Telnet-Optionen wie das echte Gerät anbieten
+                fwrite($conn, "\xFF\xFD\x18\xFF\xFD\x20\xFF\xFD\x23\xFF\xFD\x27");
+                fwrite($conn, "Welcome to the Tesira Text Protocol Server...\r\n");
+                echo "Client $id verbunden\n";
+            }
+            continue;
+        }
+        foreach ($clients as $id => $c) {
+            if ($c['stream'] !== $s) {
+                continue;
+            }
+            $data = fread($s, 8192);
+            if ($data === '' || $data === false) {
+                if (feof($s)) {
+                    fclose($s);
+                    unset($clients[$id]);
+                    echo "Client $id getrennt\n";
+                }
+                break;
+            }
+            // Telnet-Antworten verwerfen
+            $data = preg_replace('/\xFF[\xFB-\xFE]./s', '', $data);
+            $clients[$id]['buf'] .= $data;
+            while (($pos = strpos($clients[$id]['buf'], "\n")) !== false) {
+                $line = trim(substr($clients[$id]['buf'], 0, $pos));
+                $clients[$id]['buf'] = substr($clients[$id]['buf'], $pos + 1);
+                if ($line !== '') {
+                    fwrite($s, handle($id, $line));
+                }
+            }
+            break;
+        }
+    }
+
+    // Meter-Werte periodisch senden
+    $now = microtime(true);
+    foreach ($clients as $id => $c) {
+        foreach ($c['subs'] as $token => $sub) {
+            if ($sub['meter'] && $now >= $sub['next']) {
+                $clients[$id]['subs'][$token]['next'] = $now + $sub['rate'];
+                $state[$sub['key']] = meterValue();
+                @fwrite($c['stream'], publish($token, $state[$sub['key']]));
+            }
+        }
+    }
+}

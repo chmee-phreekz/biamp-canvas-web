@@ -1,0 +1,373 @@
+<?php
+/**
+ * TesiraClient – hält eine dauerhafte TTP-Verbindung (Tesira Text Protocol)
+ * per Telnet zum Tesira-Server. Nicht blockierend, wird aus der
+ * Hauptschleife (stream_select) bedient.
+ *
+ * - beantwortet die Telnet-Optionsverhandlung (lehnt alles ab)
+ * - schickt Befehle nacheinander (immer nur einer offen, FIFO)
+ * - liefert Antworten (+OK / -ERR) an den jeweiligen Callback
+ * - liefert Subscription-Meldungen ("! publishToken ...") an onPublish
+ * - verbindet sich nach Abbruch selbst neu
+ */
+class TesiraClient
+{
+    const IAC = 255, DONT = 254, DO_ = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
+
+    private $host;
+    private $port;
+    private $stream = null;
+    private $connecting = false;
+    private $ready = false;          // Willkommensmeldung empfangen
+    private $buffer = '';
+    private $queue = [];             // wartende Befehle: [cmd, callback]
+    private $inFlight = null;        // [cmd, callback, sentAt]
+    private $nextConnectAt = 0;
+    private $connectStartedAt = 0;
+    private $lastActivity = 0;
+    private $readyAt = 0;
+
+    public $commandTimeout = 5.0;
+    public $reconnectDelay = 3.0;
+    public $keepAliveInterval = 30.0;
+
+    /** @var callable|null function(bool $connected) */
+    public $onStatus = null;
+    /** @var callable|null function(string $token, mixed $value, string $line) */
+    public $onPublish = null;
+    /** @var callable|null function(string $msg) */
+    public $onLog = null;
+
+    public function __construct($host, $port = 23)
+    {
+        $this->host = $host;
+        $this->port = (int)$port;
+    }
+
+    public function isReady()
+    {
+        return $this->ready;
+    }
+
+    public function getHost()
+    {
+        return $this->host . ':' . $this->port;
+    }
+
+    /** Stream für stream_select (oder null, wenn nicht verbunden). */
+    public function getStream()
+    {
+        return $this->stream;
+    }
+
+    public function wantsWrite()
+    {
+        return $this->connecting;
+    }
+
+    /**
+     * Befehl einreihen. Callback: function(bool $ok, mixed $value, string $line)
+     */
+    public function send($cmd, $callback = null)
+    {
+        $cmd = str_replace(["\r", "\n"], ' ', trim($cmd));
+        if ($cmd === '') {
+            return;
+        }
+        $this->queue[] = [$cmd, $callback];
+        $this->pump();
+    }
+
+    /** Wird regelmäßig aufgerufen: Verbindungsaufbau, Timeouts, Keepalive. */
+    public function tick()
+    {
+        $now = microtime(true);
+
+        if (!$this->stream && $now >= $this->nextConnectAt) {
+            $this->connect();
+            return;
+        }
+        if ($this->connecting && $now - $this->connectStartedAt > 5) {
+            $this->log('Verbindungsaufbau Zeitüberschreitung');
+            $this->disconnect();
+            return;
+        }
+        // Falls keine Willkommensmeldung kommt, trotzdem nach 3 s loslegen.
+        if ($this->stream && !$this->connecting && !$this->ready && $now - $this->connectStartedAt > 3) {
+            $this->markReady();
+        }
+        if ($this->inFlight && $now - $this->inFlight[2] > $this->commandTimeout) {
+            $this->log('Keine Antwort auf: ' . $this->inFlight[0]);
+            $this->disconnect();
+            return;
+        }
+        if ($this->ready && !$this->inFlight && empty($this->queue)
+            && $now - $this->lastActivity > $this->keepAliveInterval) {
+            $this->send('DEVICE get version');
+        }
+    }
+
+    /** Socket ist beschreibbar (nur während des Verbindungsaufbaus relevant). */
+    public function handleWritable()
+    {
+        if (!$this->connecting) {
+            return;
+        }
+        // Bei nicht blockierendem connect: Fehler erkennen
+        $name = @stream_socket_get_name($this->stream, true);
+        if ($name === false) {
+            $this->log('Verbindung zu ' . $this->getHost() . ' fehlgeschlagen');
+            $this->disconnect();
+            return;
+        }
+        $this->connecting = false;
+        $this->lastActivity = microtime(true);
+        $this->log('TCP verbunden mit ' . $this->getHost());
+    }
+
+    public function handleReadable()
+    {
+        $data = @fread($this->stream, 65536);
+        if ($data === '' || $data === false) {
+            if (feof($this->stream)) {
+                $this->log('Verbindung vom Tesira geschlossen');
+                $this->disconnect();
+            }
+            return;
+        }
+        $this->lastActivity = microtime(true);
+        $data = $this->handleTelnet($data);
+        $this->buffer .= $data;
+
+        while (($pos = strpos($this->buffer, "\n")) !== false) {
+            $line = rtrim(substr($this->buffer, 0, $pos), "\r");
+            $this->buffer = substr($this->buffer, $pos + 1);
+            $this->handleLine($line);
+        }
+        if (strlen($this->buffer) > 1048576) {
+            $this->buffer = '';
+        }
+    }
+
+    private function connect()
+    {
+        $this->connectStartedAt = microtime(true);
+        $errno = 0;
+        $errstr = '';
+        $s = @stream_socket_client(
+            'tcp://' . $this->host . ':' . $this->port,
+            $errno,
+            $errstr,
+            0,
+            STREAM_CLIENT_CONNECT | STREAM_CLIENT_ASYNC_CONNECT
+        );
+        if (!$s) {
+            $this->log("Verbindung zu {$this->getHost()} fehlgeschlagen: $errstr");
+            $this->nextConnectAt = microtime(true) + $this->reconnectDelay;
+            return;
+        }
+        stream_set_blocking($s, false);
+        $this->stream = $s;
+        $this->connecting = true;
+        $this->ready = false;
+        $this->buffer = '';
+    }
+
+    public function disconnect()
+    {
+        if ($this->stream) {
+            @fclose($this->stream);
+        }
+        $wasReady = $this->ready;
+        $this->stream = null;
+        $this->connecting = false;
+        $this->ready = false;
+        $this->buffer = '';
+        $this->nextConnectAt = microtime(true) + $this->reconnectDelay;
+
+        // offene Befehle mit Fehler beenden
+        $pending = $this->queue;
+        if ($this->inFlight) {
+            array_unshift($pending, $this->inFlight);
+        }
+        $this->queue = [];
+        $this->inFlight = null;
+        foreach ($pending as $p) {
+            if ($p[1]) {
+                call_user_func($p[1], false, null, 'nicht verbunden');
+            }
+        }
+        if ($wasReady && $this->onStatus) {
+            call_user_func($this->onStatus, false);
+        }
+    }
+
+    /** Entfernt Telnet-Steuersequenzen und beantwortet Optionsanfragen. */
+    private function handleTelnet($data)
+    {
+        if (strpos($data, chr(self::IAC)) === false) {
+            return $data;
+        }
+        $out = '';
+        $reply = '';
+        $len = strlen($data);
+        for ($i = 0; $i < $len; $i++) {
+            $c = ord($data[$i]);
+            if ($c !== self::IAC) {
+                $out .= $data[$i];
+                continue;
+            }
+            $cmd = ($i + 1 < $len) ? ord($data[$i + 1]) : null;
+            if ($cmd === null) {
+                break;
+            }
+            if ($cmd === self::IAC) {          // escaped 255
+                $out .= chr(255);
+                $i++;
+            } elseif ($cmd === self::DO_ || $cmd === self::DONT || $cmd === self::WILL || $cmd === self::WONT) {
+                $opt = ($i + 2 < $len) ? ord($data[$i + 2]) : 0;
+                if ($cmd === self::DO_) {
+                    $reply .= chr(self::IAC) . chr(self::WONT) . chr($opt);
+                } elseif ($cmd === self::WILL) {
+                    $reply .= chr(self::IAC) . chr(self::DONT) . chr($opt);
+                }
+                $i += 2;
+            } elseif ($cmd === self::SB) {
+                $end = strpos($data, chr(self::IAC) . chr(self::SE), $i);
+                $i = ($end === false) ? $len : $end + 1;
+            } else {
+                $i++;
+            }
+        }
+        if ($reply !== '' && $this->stream) {
+            @fwrite($this->stream, $reply);
+        }
+        return $out;
+    }
+
+    private function handleLine($line)
+    {
+        $trim = trim($line);
+        if ($trim === '') {
+            return;
+        }
+        if (!$this->ready) {
+            if (stripos($trim, 'Welcome') !== false) {
+                $this->markReady();
+            }
+            return;
+        }
+        $first = $trim[0];
+        if ($first === '!') {
+            $this->handlePublish($trim);
+            return;
+        }
+        if (strncmp($trim, '+OK', 3) === 0 || strncmp($trim, '-ERR', 4) === 0
+            || strncmp($trim, '-CANNOT', 7) === 0 || strncmp($trim, '-GENERAL', 8) === 0) {
+            $ok = ($first === '+');
+            $cur = $this->inFlight;
+            $this->inFlight = null;
+            if ($cur && $cur[1]) {
+                $value = $ok ? self::parseValue($trim) : null;
+                call_user_func($cur[1], $ok, $value, $trim);
+            }
+            $this->pump();
+            return;
+        }
+        // alles andere ist das Echo des gesendeten Befehls -> ignorieren
+    }
+
+    private function handlePublish($line)
+    {
+        if (!preg_match('/"publishToken"\s*:\s*"([^"]*)"/', $line, $m)) {
+            return;
+        }
+        $value = self::parseValue($line);
+        if ($this->onPublish) {
+            call_user_func($this->onPublish, $m[1], $value, $line);
+        }
+    }
+
+    private function markReady()
+    {
+        if ($this->ready) {
+            return;
+        }
+        $this->ready = true;
+        $this->readyAt = microtime(true);
+        $this->log('TTP bereit (' . $this->getHost() . ')');
+        if ($this->onStatus) {
+            call_user_func($this->onStatus, true);
+        }
+        $this->pump();
+    }
+
+    private function pump()
+    {
+        if (!$this->ready || $this->inFlight || empty($this->queue) || !$this->stream) {
+            return;
+        }
+        $next = array_shift($this->queue);
+        $next[2] = microtime(true);
+        $this->inFlight = $next;
+        $ok = @fwrite($this->stream, $next[0] . "\n");
+        if ($ok === false) {
+            $this->disconnect();
+        }
+    }
+
+    /**
+     * Wert aus einer TTP-Antwort holen, z. B.
+     *   +OK "value":-10.000000
+     *   ! "publishToken":"t1" "value":true
+     *   +OK "value":[-20.5 -30.1]
+     *   +OK "value":{"schemaVersion":2 ...}  (wird als Text geliefert)
+     */
+    public static function parseValue($line)
+    {
+        $p = strpos($line, '"value":');
+        if ($p === false) {
+            return null;
+        }
+        $raw = trim(substr($line, $p + 8));
+        if ($raw === '') {
+            return null;
+        }
+        if ($raw === 'true') {
+            return true;
+        }
+        if ($raw === 'false') {
+            return false;
+        }
+        if (is_numeric($raw)) {
+            return $raw + 0;
+        }
+        if ($raw[0] === '"') {
+            $end = strrpos($raw, '"');
+            return stripcslashes(substr($raw, 1, $end > 0 ? $end - 1 : null));
+        }
+        if ($raw[0] === '[') {
+            $inner = trim($raw, '[] ');
+            $parts = preg_split('/\s+/', $inner, -1, PREG_SPLIT_NO_EMPTY);
+            $list = [];
+            foreach ($parts as $part) {
+                if ($part === 'true' || $part === 'false') {
+                    $list[] = ($part === 'true');
+                } elseif (is_numeric($part)) {
+                    $list[] = $part + 0;
+                } else {
+                    $list[] = trim($part, '"');
+                }
+            }
+            return $list;
+        }
+        return $raw;
+    }
+
+    private function log($msg)
+    {
+        if ($this->onLog) {
+            call_user_func($this->onLog, $msg);
+        }
+    }
+}

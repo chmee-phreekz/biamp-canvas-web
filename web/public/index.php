@@ -1,0 +1,65 @@
+<?php
+// Testseite für Schritt 1: Fader, Mute und Meter per Instance Tag.
+header('Content-Type: text/html; charset=utf-8');
+$v = '?v=1';
+?><!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Tesira Web – Verbindungstest</title>
+<link rel="stylesheet" href="assets/css/app.css<?php echo $v; ?>">
+</head>
+<body>
+<header class="topbar">
+    <h1>Tesira Web</h1>
+    <div id="status" class="status off">Keine Verbindung</div>
+</header>
+
+<main class="test">
+    <section class="card">
+        <h2>Einstellungen</h2>
+        <form id="config" class="config">
+            <label>Level-Block (Instance Tag)
+                <input name="levelTag" value="Pemb_BG_Lvl" autocomplete="off">
+            </label>
+            <label>Kanal
+                <input name="levelIndex" value="1" inputmode="numeric" size="3">
+            </label>
+            <label>Meter-Block (Instance Tag)
+                <input name="meterTag" value="AudioMeter11" autocomplete="off">
+            </label>
+            <label>Kanal
+                <input name="meterIndex" value="1" inputmode="numeric" size="3">
+            </label>
+            <button type="submit">Übernehmen</button>
+        </form>
+    </section>
+
+    <section class="card controls">
+        <div class="strip">
+            <div class="strip-title" id="levelTitle"></div>
+            <div id="faderBox" class="fader-box"></div>
+            <div id="muteBox"></div>
+        </div>
+        <div class="strip">
+            <div class="strip-title" id="meterTitle"></div>
+            <div id="meterBox" class="meter-box"></div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>TTP-Konsole</h2>
+        <form id="console" class="console-form">
+            <input name="cmd" placeholder="z. B. Pemb_BG_Lvl get level 1" autocomplete="off">
+            <button type="submit">Senden</button>
+        </form>
+        <pre id="log" class="log"></pre>
+    </section>
+</main>
+
+<script src="assets/js/tesira.js<?php echo $v; ?>"></script>
+<script src="assets/js/controls.js<?php echo $v; ?>"></script>
+<script src="assets/js/test.js<?php echo $v; ?>"></script>
+</body>
+</html>
