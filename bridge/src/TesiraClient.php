@@ -51,7 +51,28 @@ class TesiraClient
 
     public function getHost()
     {
-        return $this->host . ':' . $this->port;
+        return $this->host === '' ? '' : $this->host . ':' . $this->port;
+    }
+
+    public function isConfigured()
+    {
+        return $this->host !== '';
+    }
+
+    /** Neues Ziel setzen (z. B. nach Änderung in den Einstellungen). */
+    public function setTarget($host, $port)
+    {
+        $host = (string)$host;
+        $port = (int)$port;
+        if ($host === $this->host && $port === $this->port) {
+            return false;
+        }
+        $this->log('Neues Ziel: ' . ($host === '' ? '(keins)' : "$host:$port"));
+        $this->disconnect();
+        $this->host = $host;
+        $this->port = $port;
+        $this->nextConnectAt = 0;
+        return true;
     }
 
     /** Stream für stream_select (oder null, wenn nicht verbunden). */
@@ -83,6 +104,9 @@ class TesiraClient
     {
         $now = microtime(true);
 
+        if ($this->host === '') {
+            return;
+        }
         if (!$this->stream && $now >= $this->nextConnectAt) {
             $this->connect();
             return;

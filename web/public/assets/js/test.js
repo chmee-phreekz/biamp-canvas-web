@@ -13,18 +13,7 @@
         logEl.textContent = '[' + time + '] ' + text + '\n' + logEl.textContent.slice(0, 20000);
     }
 
-    conn.onStatus(function (bridgeOpen, tesiraOk, host) {
-        if (!bridgeOpen) {
-            statusEl.className = 'status off';
-            statusEl.textContent = 'Brücke nicht erreichbar';
-        } else if (!tesiraOk) {
-            statusEl.className = 'status warn';
-            statusEl.textContent = 'Warte auf Tesira' + (host ? ' (' + host + ')' : '');
-        } else {
-            statusEl.className = 'status on';
-            statusEl.textContent = 'Verbunden mit ' + host;
-        }
-    });
+    bindStatus(conn, statusEl);
     conn.onError(function (msg) { log('Fehler: ' + msg); });
 
     // gespeicherte Einstellungen laden

@@ -9,47 +9,68 @@ Der Import von Canvas-Dateien (`.bcv`) folgt in Schritt 2.
 ## Aufbau
 
 ```
-Browser ──WebSocket /ws──> web (Apache + PHP) ──> bridge (PHP-Dienst) ──TTP/Telnet:23──> Tesira
+Browser ──WebSocket /ws──> Apache + PHP ──> Tesira-Brücke (PHP-Dienst) ──TTP/Telnet:23──> Tesira
+                           └──────────── ein Container ────────────┘
 ```
 
-- **web**: liefert die Webseite aus und leitet `/ws` an die Brücke weiter. Port 8080.
-- **bridge**: hält eine dauerhafte TTP-Verbindung zum Tesira, meldet Subscriptions an
+- **Webseite** (Apache + PHP) liefert die Oberfläche aus und leitet `/ws` an die Brücke weiter.
+- **Brücke** hält eine dauerhafte TTP-Verbindung zum Tesira, meldet Subscriptions an
   (Werte und Meter), verteilt Änderungen an alle offenen Browser und verbindet sich nach
   Abbrüchen selbst neu. Mehrere Browser teilen sich dieselben Subscriptions.
-- **simulator** (optional): ein einfacher Tesira-Nachbau zum Testen ohne Gerät.
+- **Einstellungen** (Tesira-IP, Port, Meter-Rate) werden im Browser unter `/settings.php`
+  gesetzt und in `/var/www/data/settings.json` gespeichert. Die Brücke übernimmt sie nach
+  ca. 2 Sekunden, ohne Neustart.
 
-## Installation auf der Synology
+## Installation auf der Synology (Image per URL)
 
-1. Den Ordner auf die Synology kopieren, z. B. nach `/volume1/docker/tesira-web`.
-2. `.env.example` nach `.env` kopieren und `TESIRA_HOST` auf die IP des Tesira setzen.
-3. Im **Container Manager** → *Projekt* → *Erstellen*, Pfad auf den Ordner setzen,
-   die vorhandene `docker-compose.yml` verwenden und starten.
-   Alternativ per SSH: `docker compose up -d --build`
-4. Im Browser `http://<synology-ip>:8080` öffnen.
+Das Image wird bei jedem Push auf `main` automatisch gebaut (amd64 und arm64):
 
-Am Tesira muss **Telnet (TTP)** erlaubt sein (Standard). Die Brücke spricht Port 23 an.
+```
+ghcr.io/chmee-phreekz/biamp-canvas-web:latest
+```
 
-## Einstellungen (`.env`)
+1. **Container Manager** → *Registrierung* → *Einstellungen* → *Hinzufügen*:
+   Name `GHCR`, URL `https://ghcr.io`. Danach unter *Registrierung* nach
+   `chmee-phreekz/biamp-canvas-web` suchen und `latest` herunterladen.
+   (Alternativ: *Image* → *Hinzufügen* → *Von URL hinzufügen* mit
+   `ghcr.io/chmee-phreekz/biamp-canvas-web:latest`.)
+2. *Ausführen*:
+   - Port: lokaler Port z. B. `8080` → Container-Port `80`
+   - Volume: einen Ordner, z. B. `/docker/tesira-web/data`, auf `/var/www/data` mounten
+     (dort liegen die Einstellungen, sie überleben so jedes Update)
+   - Automatischen Neustart aktivieren
+3. Im Browser `http://<synology-ip>:8080/settings.php` öffnen, die IP des Tesira eintragen
+   und speichern. Der Status oben rechts wird grün, sobald die Verbindung steht.
 
-| Variable      | Standard        | Bedeutung                                         |
-|---------------|-----------------|---------------------------------------------------|
-| `TESIRA_HOST` | `192.168.1.100` | IP oder Hostname des Tesira                       |
-| `TESIRA_PORT` | `23`            | TTP-Port (Telnet)                                 |
-| `WEB_PORT`    | `8080`          | Port der Webseite auf der Synology                |
-| `METER_RATE`  | `100`           | Meter-Aktualisierung in ms                        |
-| `ALLOW_RAW`   | `1`             | TTP-Konsole auf der Testseite erlauben (`0` = aus) |
+**Update:** neues `latest` herunterladen, Container *Zurücksetzen*/neu erstellen. Die
+Einstellungen bleiben im Volume erhalten.
+
+Ist das Paket auf GitHub privat, muss in der Registrierung ein GitHub-Benutzer mit einem
+Token (Recht `read:packages`) hinterlegt werden. Einfacher: das Paket unter
+*GitHub → Packages → biamp-canvas-web → Package settings* auf **Public** stellen.
+
+Am Tesira muss **Telnet (TTP)** erlaubt sein (Standard, Port 23).
+
+### Alternativ mit docker compose
+
+```
+docker compose up -d          # nutzt das fertige Image
+docker compose up -d --build  # baut lokal aus dem Quellcode
+```
 
 ## Testen ohne Tesira
 
 ```
-TESIRA_HOST=simulator TESIRA_PORT=2323 docker compose --profile sim up -d --build
+docker compose --profile sim up -d
 ```
+
+Danach in den Einstellungen Host `simulator`, Port `2323` eintragen.
 
 Ohne Docker geht es auch direkt mit PHP:
 
 ```
 php tools/tesira-sim.php 127.0.0.1:2323
-TESIRA_HOST=127.0.0.1 TESIRA_PORT=2323 php bridge/server.php
+TESIRA_HOST=127.0.0.1 TESIRA_PORT=2323 BRIDGE_LISTEN=127.0.0.1:8081 php bridge/server.php
 ```
 
 ## Testseite

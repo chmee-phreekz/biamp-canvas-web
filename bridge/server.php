@@ -2,12 +2,10 @@
 /**
  * Tesira-Brücke: verbindet Browser (WebSocket) mit dem Tesira (TTP/Telnet).
  *
- * Umgebungsvariablen:
- *   TESIRA_HOST   IP/Hostname des Tesira (Pflicht)
- *   TESIRA_PORT   TTP-Port, Standard 23
- *   BRIDGE_LISTEN Adresse:Port für WebSocket, Standard 0.0.0.0:8081
- *   METER_RATE    Meter-Aktualisierung in ms, Standard 100
- *   ALLOW_RAW     1 = rohe TTP-Befehle aus dem Browser erlauben (Standard 1)
+ * Einstellungen kommen aus data/settings.json (im Browser über settings.php
+ * änderbar, werden alle 2 s neu eingelesen). Umgebungsvariablen dienen nur
+ * als Startwerte: TESIRA_HOST, TESIRA_PORT, METER_RATE, ALLOW_RAW.
+ *   BRIDGE_LISTEN Adresse:Port für WebSocket, Standard 127.0.0.1:8081
  *
  * Nachrichten Browser -> Brücke (JSON):
  *   {"type":"subscribe","tag":"Pemb_BG_Lvl","attr":"level","index":"1","rate":100}
@@ -25,6 +23,7 @@
 
 require __DIR__ . '/src/TesiraClient.php';
 require __DIR__ . '/src/WebSocketServer.php';
+require __DIR__ . '/src/Settings.php';
 
 error_reporting(E_ALL);
 set_time_limit(0);
@@ -34,20 +33,26 @@ function logmsg($msg)
     fwrite(STDOUT, '[' . date('Y-m-d H:i:s') . '] ' . $msg . "\n");
 }
 
-$host = getenv('TESIRA_HOST') ?: '';
-$port = (int)(getenv('TESIRA_PORT') ?: 23);
-$listen = getenv('BRIDGE_LISTEN') ?: '0.0.0.0:8081';
-$meterRate = max(20, (int)(getenv('METER_RATE') ?: 100));
-$allowRaw = (getenv('ALLOW_RAW') === false || getenv('ALLOW_RAW') === '') ? true : (getenv('ALLOW_RAW') === '1');
+$listen = getenv('BRIDGE_LISTEN') ?: '127.0.0.1:8081';
+$settings = Settings::load();
+$settingsMtime = Settings::mtime();
+$meterRate = $settings['meterRate'];
+$allowRaw = $settings['allowRaw'];
 
-if ($host === '') {
-    logmsg('FEHLER: TESIRA_HOST ist nicht gesetzt.');
-    exit(1);
-}
-
-$tesira = new TesiraClient($host, $port);
+$tesira = new TesiraClient($settings['tesiraHost'], $settings['tesiraPort']);
 $ws = new WebSocketServer($listen);
-logmsg("WebSocket lauscht auf $listen, Tesira: $host:$port");
+logmsg("WebSocket lauscht auf $listen, Tesira: "
+    . ($tesira->isConfigured() ? $tesira->getHost() : 'noch nicht eingestellt (settings.php)'));
+
+function statusMessage($tesira)
+{
+    return json_encode([
+        'type' => 'status',
+        'connected' => $tesira->isReady(),
+        'configured' => $tesira->isConfigured(),
+        'host' => $tesira->getHost(),
+    ]);
+}
 
 /**
  * Subscriptions werden zwischen allen Browsern geteilt:
@@ -126,7 +131,7 @@ $tesira->onLog = function ($m) {
 };
 
 $tesira->onStatus = function ($connected) use ($ws, $tesira, &$subs, $startSubscription) {
-    $ws->broadcast(json_encode(['type' => 'status', 'connected' => $connected, 'host' => $tesira->getHost()]));
+    $ws->broadcast(statusMessage($tesira));
     if ($connected) {
         // nach (Wieder-)Verbindung alle Subscriptions neu anmelden
         foreach (array_keys($subs) as $key) {
@@ -153,7 +158,7 @@ $tesira->onPublish = function ($token, $value) use (&$tokens, &$subs, $ws) {
 
 $ws->onOpen = function ($id) use ($ws, $tesira) {
     logmsg("Browser #$id verbunden (" . $ws->count() . ' aktiv)');
-    $ws->send($id, json_encode(['type' => 'status', 'connected' => $tesira->isReady(), 'host' => $tesira->getHost()]));
+    $ws->send($id, statusMessage($tesira));
 };
 
 $removeClientFromSub = function ($id, $key) use (&$subs, &$tokens, $tesira) {
@@ -180,7 +185,7 @@ $ws->onClose = function ($id) use (&$subs, $removeClientFromSub, $ws) {
 };
 
 $ws->onMessage = function ($id, $text) use (
-    $ws, $tesira, &$subs, &$tokens, &$tokenSeq, $meterRate, $allowRaw,
+    $ws, $tesira, &$subs, &$tokens, &$tokenSeq, &$meterRate, &$allowRaw,
     $startSubscription, $removeClientFromSub
 ) {
     $msg = json_decode($text, true);
@@ -270,7 +275,26 @@ if (function_exists('pcntl_signal')) {
     pcntl_signal(SIGINT, $stop);
 }
 
+$nextSettingsCheck = 0;
 while ($running) {
+    // geänderte Einstellungen übernehmen
+    if (microtime(true) >= $nextSettingsCheck) {
+        $nextSettingsCheck = microtime(true) + 2;
+        $m = Settings::mtime();
+        if ($m !== $settingsMtime) {
+            $settingsMtime = $m;
+            $settings = Settings::load();
+            $meterRate = $settings['meterRate'];
+            $allowRaw = $settings['allowRaw'];
+            logmsg('Einstellungen neu geladen');
+            if ($tesira->setTarget($settings['tesiraHost'], $settings['tesiraPort'])) {
+                foreach ($subs as $key => $s) {
+                    $subs[$key]['active'] = false;
+                }
+                $ws->broadcast(statusMessage($tesira));
+            }
+        }
+    }
     $tesira->tick();
 
     $read = $ws->getStreams();
