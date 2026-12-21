@@ -121,7 +121,7 @@
         var fill = el('div', 'cv-fader-fill', track);
         var thumb = el('div', 'cv-fader-thumb', track);
         var bubble = el('div', 'cv-fader-bubble', thumb);
-        if (vertical && o.w >= 60) { addScale(body, 'cv-scale-right', min, max, ticks); }
+        if (vertical && o.w >= 60 && !ctx.optimized) { addScale(body, 'cv-scale-right', min, max, ticks); }
         var value = null, dragging = false, startVal = 0, startPt = null;
         var sender = new Throttle(function (v) { ctx.conn.set(o.tag, o.attr, o.ch, v); });
 
@@ -295,6 +295,7 @@
 
     builders.pager = function (o, node, ctx) {
         var pages = o.pages || [];
+        if (o.rows > 1) { addClass(node, 'is-wrap'); node.style.setProperty('--rows', o.rows); }
         for (var i = 0; i < pages.length; i++) {
             (function (p) {
                 var b = el('button', 'cv-page', node, p.name);
@@ -377,7 +378,8 @@
     };
 
     CanvasApp.prototype.fit = function () {
-        var rw = this.root.clientWidth, rh = this.root.clientHeight, d = this.data;
+        var rw = this.root.clientWidth, rh = this.root.clientHeight;
+        var d = { width: this.data.width, height: parseFloat(this.stage.style.height) || this.data.height };
         var max = this.opts.maxScale || 2;
         var width = this.opts.mode === 'width';
         var s = width ? rw / d.width : Math.min(rw / d.width, rh / d.height);
@@ -424,6 +426,7 @@
             conn: this.conn,
             viewId: id,
             showView: function (vid) { self.showView(vid); },
+            optimized: !!this.data.optimized,
             onFrame: function (fn) { self.frameFns.push(fn); },
             bind: function (o, fn, meter) {
                 if (!o.tag || !o.attr) { return function () {}; }
@@ -431,8 +434,26 @@
             }
         };
 
+        // Seiten können unterschiedlich hoch sein (umgebrochene Ansicht)
+        var vh = view.height || this.data.height;
+        if (this.stage.style.height !== vh + 'px') { this.stage.style.height = vh + 'px'; this.fit(); }
+
         var layer = el('div', 'cv-view', this.stage);
         layer.setAttribute('data-view', view.name);
+        // Karten (optimierte Ansicht): Hintergrund für zusammengehörige Elemente
+        var cards = view.cards || [];
+        for (i = 0; i < cards.length; i++) {
+            var cd = cards[i];
+            if (cd.plain) { continue; }
+            var card = el('div', 'cv-card', layer);
+            card.style.left = cd.x + 'px'; card.style.top = cd.y + 'px';
+            card.style.width = cd.w + 'px'; card.style.height = cd.h + 'px';
+            if (cd.title) {
+                var ttl = el('div', 'cv-card-title', card, cd.title);
+                ttl.style.height = cd.head + 'px';
+                addClass(card, 'has-title');
+            }
+        }
         var n = view.objects.length;
         for (i = 0; i < n; i++) {
             var o = view.objects[i];
@@ -455,6 +476,8 @@
                     if (o.col.hasOwnProperty(k) && o.col[k]) { node.style.setProperty('--f-' + k, o.col[k]); }
                 }
             }
+            if (o.card) { addClass(node, 'in-card'); }
+            if (o.attr === 'mute') { addClass(node, 'is-mute'); }
             if (o.tag) { node.setAttribute('data-tag', o.tag + (o.ch ? ' ' + o.ch : '')); }
             node.title = o.tag ? o.tag + (o.attr ? ' ' + o.attr : '') + (o.ch ? ' ' + o.ch : '') : '';
             var c = b(o, node, ctx);

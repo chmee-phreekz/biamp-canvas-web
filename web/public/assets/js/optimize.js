@@ -14,7 +14,7 @@
 (function (global) {
     'use strict';
 
-    var SNAP = 4, MAX_SCALE = 1.6, MARGIN = 16, MIN_FONT = 11;
+    var SNAP = 4, MAX_SCALE = 1.6, MARGIN = 16, MIN_FONT = 11, CARD_PAD = 10, CARD_HEAD = 30, GAP = 18;
     var INTERACTIVE = { fader: 1, toggle: 1, edit: 1, editspin: 1, meter: 1, grid: 1, matrix: 1, button: 1 };
 
     function copy(o) { return JSON.parse(JSON.stringify(o)); }
@@ -65,38 +65,247 @@
         }
     }
 
-    function fitView(view, data) {
-        var pagerBottom = 0, i, o;
-        var content = [];
-        for (i = 0; i < view.objects.length; i++) {
-            o = view.objects[i];
-            if (o.t === 'pager') { pagerBottom = Math.max(pagerBottom, o.y + o.h); }
-            else { content.push(o); }
+    /* ---------- Karten: zusammengehörige Elemente (Kanalzug, Gruppe) ---------- */
+
+    function gap(a, b) {
+        return {
+            x: Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w)),
+            y: Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h)),
+            ox: Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+        };
+    }
+    function inside(o, c) {
+        var cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        return o !== c && cx > c.x && cx < c.x + c.w && cy > c.y && cy < c.y + c.h && o.w * o.h < c.w * c.h;
+    }
+    function isContainer(o) { return o.t === 'group' || (o.t === 'frame'); }
+
+    /**
+     * Fasst Elemente zu Karten zusammen:
+     *  - alles innerhalb einer Gruppe/eines Rahmens gehört zu dessen Karte,
+     *  - Elemente, die sich berühren (bis 6 px), oder die untereinander in einer
+     *    Spalte stehen (bis 40 px Abstand), gehören zusammen.
+     * Gruppen-Beschriftungen werden zum Kartentitel.
+     */
+    function buildCards(objects) {
+        var n = objects.length, parent = [], i, j;
+        for (i = 0; i < n; i++) { parent.push(i); }
+        function find(i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+        function unite(a, b) { parent[find(a)] = find(b); }
+
+        // Gruppen/Rahmen, die nichts enthalten, sind nur Beschriftungen
+        for (i = 0; i < n; i++) {
+            var c = objects[i];
+            c._box = false;
+            if (isContainer(c)) {
+                for (j = 0; j < n; j++) { if (inside(objects[j], c)) { unite(i, j); c._box = true; } }
+            }
         }
-        if (!content.length) { return; }
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (i = 0; i < content.length; i++) {
-            o = content[i];
-            minX = Math.min(minX, o.x); minY = Math.min(minY, o.y);
-            maxX = Math.max(maxX, o.x + o.w); maxY = Math.max(maxY, o.y + o.h);
+        for (i = 0; i < n; i++) {
+            for (j = i + 1; j < n; j++) {
+                var a = objects[i], b = objects[j];
+                if (a._box || b._box) { continue; }
+                var g = gap(a, b);
+                var oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+                if ((g.x <= 6 && g.y <= 6) ||
+                    (g.ox >= 0.5 * Math.min(a.w, b.w) && g.y <= 40) ||               // untereinander
+                    (oy >= 0.5 * Math.min(a.h, b.h) && g.x <= 2 * CARD_PAD + 4)) {     // dicht nebeneinander
+                    unite(i, j);
+                }
+            }
         }
-        var areaX = MARGIN, areaY = pagerBottom + MARGIN;
-        var areaW = data.width - 2 * MARGIN, areaH = data.height - areaY - MARGIN;
-        var bw = maxX - minX, bh = maxY - minY;
-        if (bw <= 0 || bh <= 0) { return; }
-        var s = Math.min(areaW / bw, areaH / bh, MAX_SCALE);
-        if (s < 0.5) { s = 0.5; }
-        var offX = areaX + (areaW - bw * s) / 2;
-        var offY = areaY + Math.max(0, (areaH - bh * s) / 2) * 0.4; // eher oben als mittig
-        for (i = 0; i < content.length; i++) {
-            o = content[i];
-            var x1 = offX + (o.x - minX) * s, y1 = offY + (o.y - minY) * s;
-            var x2 = offX + (o.x + o.w - minX) * s, y2 = offY + (o.y + o.h - minY) * s;
+        var map = {}, cards = [];
+        for (i = 0; i < n; i++) {
+            var r = find(i);
+            if (!map[r]) { map[r] = { members: [], title: '', container: null }; cards.push(map[r]); }
+            map[r].members.push(objects[i]);
+        }
+        for (i = 0; i < cards.length; i++) {
+            var card = cards[i], members = [], box = null, interactive = false;
+            // größter Container = Karte, seine Beschriftung = Titel
+            for (j = 0; j < card.members.length; j++) {
+                var m = card.members[j];
+                if (m._box && (!card.container || m.w * m.h > card.container.w * card.container.h)) { card.container = m; }
+            }
+            var capBox = null;
+            for (j = 0; j < card.members.length; j++) {
+                m = card.members[j];
+                if (m._box && m.t === 'group' && m.cap && (!capBox || m.w * m.h > capBox.w * capBox.h)) { capBox = m; }
+            }
+            if (capBox) { card.title = capBox.cap; }
+            for (j = 0; j < card.members.length; j++) {
+                m = card.members[j];
+                if (m === card.container || m === capBox) { continue; }
+                if (m._box && (m.t === 'frame' || !m.cap)) { continue; }   // Rahmen werden zur Karte
+                members.push(m);
+                if (INTERACTIVE[m.t]) { interactive = true; }
+            }
+            card.members = members;
+            card.plain = !interactive;
+            for (j = 0; j < members.length; j++) {
+                m = members[j];
+                if (!box) { box = { x: m.x, y: m.y, r: m.x + m.w, b: m.y + m.h }; continue; }
+                box.x = Math.min(box.x, m.x); box.y = Math.min(box.y, m.y);
+                box.r = Math.max(box.r, m.x + m.w); box.b = Math.max(box.b, m.y + m.h);
+            }
+            if (!box) { card.members = []; continue; }
+            card.x = box.x; card.y = box.y; card.w = box.r - box.x; card.h = box.b - box.y;
+        }
+        cards = cards.filter(function (c) { return c.members.length; });
+        // Innenabstand und Titelzeile: Inhalt wird innerhalb der Karte verschoben
+        for (i = 0; i < cards.length; i++) {
+            var k = cards[i];
+            k.pad = k.plain ? 0 : CARD_PAD;
+            k.head = k.title ? CARD_HEAD : 0;
+            k.cx = k.x; k.cy = k.y;                 // Ursprung des Inhalts
+            k.ix = 0;                               // Einrückung des Inhalts (breiter Titel)
+            if (k.title) {
+                var need = k.title.length * 9 + 32 - 2 * k.pad;
+                if (k.w < need) { k.ix = (need - k.w) / 2; k.x -= k.ix; k.w = need; }
+            }
+            k.x -= k.pad; k.y -= k.pad + k.head;
+            k.w += 2 * k.pad; k.h += 2 * k.pad + k.head;
+        }
+        return cards;
+    }
+
+    /** Karte samt Inhalt verschieben/skalieren. */
+    function placeCard(card, x, y, s) {
+        for (var i = 0; i < card.members.length; i++) {
+            var o = card.members[i];
+            var x1 = x + (card.pad + card.ix + (o.x - card.cx)) * s, y1 = y + (card.pad + card.head + (o.y - card.cy)) * s;
+            var x2 = x1 + o.w * s, y2 = y1 + o.h * s;
             o.x = Math.round(x1); o.y = Math.round(y1);
             o.w = Math.round(x2) - o.x; o.h = Math.round(y2) - o.y;
-            if (o.font) { o.font.s = Math.max(MIN_FONT, Math.round(o.font.s * Math.min(s, 1.35))); }
+            if (o.font && !o._fs) { o.font.s = Math.max(MIN_FONT, Math.round(o.font.s * Math.min(s, 1.35))); o._fs = 1; }
+        }
+        card.x = Math.round(x); card.y = Math.round(y);
+        card.w = Math.round(card.w * s); card.h = Math.round(card.h * s);
+        card.cx = card.x; card.cy = card.y;
+        card.head = Math.round(card.head * s); card.pad = Math.round(card.pad * s);
+        // Positionen der Mitglieder sind jetzt absolut; cx/cy so setzen, dass placeCard erneut ginge
+        card.ix = Math.round(card.ix * s);
+        card.cx = card.x + card.pad + card.ix; card.cy = card.y + card.pad + card.head;
+    }
+
+    /** Ausgabeformat für den Renderer */
+    function cardOut(c) {
+        return { x: c.x, y: c.y, w: c.w, h: c.h, title: c.title, head: c.head, plain: c.plain };
+    }
+
+    function pagerBottom(view) {
+        var pb = 0;
+        for (var i = 0; i < view.objects.length; i++) {
+            var o = view.objects[i];
+            if (o.t === 'pager') { pb = Math.max(pb, o.y + o.h); }
+        }
+        return pb;
+    }
+
+    /** Anordnung wie im Original, als Ganzes auf die freie Fläche skaliert. */
+    function layoutKeep(view, cards, data) {
+        if (!cards.length) { return; }
+        // Platz für Innenabstand und Titel schaffen, ohne die Anordnung zu ändern:
+        // Karten bleiben möglichst an ihrer Stelle und rücken nur so weit nach unten
+        // bzw. rechts, dass zu Nachbarn darüber/links immer GAP Abstand bleibt.
+        var i, c, j, d;
+        for (i = 0; i < cards.length; i++) {
+            c = cards[i];
+            c.cw = c.w - 2 * c.pad - 2 * c.ix; c.ch = c.h - 2 * c.pad - c.head;
+            c.ox = c.x; c.oy = c.y;   // gewünschte Lage (Original)
+        }
+        var byY = cards.slice().sort(function (p, q) { return p.cy - q.cy; });
+        for (i = 0; i < byY.length; i++) {
+            c = byY[i];
+            for (j = 0; j < i; j++) {
+                d = byY[j];
+                var xo = d.ox < c.ox + c.w + GAP && c.ox < d.ox + d.w + GAP;
+                if (xo && d.cy + d.ch <= c.cy) { c.y = Math.max(c.y, d.y + d.h + GAP); }
+            }
+        }
+        var byX = cards.slice().sort(function (p, q) { return p.cx - q.cx; });
+        for (i = 0; i < byX.length; i++) {
+            c = byX[i];
+            for (j = 0; j < i; j++) {
+                d = byX[j];
+                var yo = d.y < c.y + c.h + GAP && c.y < d.y + d.h + GAP;
+                if (yo && d.cx + d.cw <= c.cx) { c.x = Math.max(c.x, d.x + d.w + GAP); }
+            }
+        }
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (i = 0; i < cards.length; i++) {
+            c = cards[i];
+            minX = Math.min(minX, c.x); minY = Math.min(minY, c.y);
+            maxX = Math.max(maxX, c.x + c.w); maxY = Math.max(maxY, c.y + c.h);
+        }
+        var areaY = pagerBottom(view) + MARGIN;
+        var areaW = data.width - 2 * MARGIN, areaH = data.height - areaY - MARGIN;
+        var bw = maxX - minX, bh = maxY - minY;
+        var s = Math.max(0.5, Math.min(areaW / bw, areaH / bh, MAX_SCALE));
+        var offX = MARGIN + (areaW - bw * s) / 2;
+        var offY = areaY + Math.max(0, (areaH - bh * s) / 2) * 0.4;
+        for (i = 0; i < cards.length; i++) {
+            c = cards[i];
+            placeCard(c, offX + (c.x - minX) * s, offY + (c.y - minY) * s, s);
         }
         view.scale = s;
+    }
+
+    /** Karten in Lesereihenfolge */
+    function readingOrder(cards) {
+        var rest = cards.slice().sort(function (a, b) { return a.y - b.y; }), out = [];
+        while (rest.length) {
+            var top = rest[0], band = [], keep = [];
+            for (var i = 0; i < rest.length; i++) {
+                var c = rest[i];
+                if (c.y < top.y + top.h * 0.5) { band.push(c); } else { keep.push(c); }
+            }
+            band.sort(function (a, b) { return a.x - b.x; });
+            out = out.concat(band);
+            rest = keep;
+        }
+        return out;
+    }
+
+    /** Zeilenweise packen; liefert Positionen und Höhe für Breite W */
+    function pack(cards, W, s) {
+        var x = 0, y = 0, rowH = 0, rows = [], row = [], pos = [];
+        for (var i = 0; i < cards.length; i++) {
+            var w = cards[i].w * s, h = cards[i].h * s;
+            if (x > 0 && x + w > W) { rows.push({ items: row, w: x - GAP, y: y }); y += rowH + GAP; x = 0; rowH = 0; row = []; }
+            row.push({ c: cards[i], x: x });
+            x += w + GAP; rowH = Math.max(rowH, h);
+        }
+        if (row.length) { rows.push({ items: row, w: x - GAP, y: y }); y += rowH; }
+        for (i = 0; i < rows.length; i++) {
+            var shift = (W - rows[i].w) / 2;   // Zeilen mittig
+            for (var j = 0; j < rows[i].items.length; j++) {
+                pos.push({ c: rows[i].items[j].c, x: rows[i].items[j].x + shift, y: rows[i].y });
+            }
+        }
+        return { pos: pos, height: y };
+    }
+
+    /** Umbrechen für Hochformat/Handy: Karten fließen in Zeilen, senkrecht scrollbar. */
+    function layoutFlow(view, cards, data, availH) {
+        if (!cards.length) { return; }
+        var order = readingOrder(cards), top = pagerBottom(view) + MARGIN;
+        var W = data.width - 2 * MARGIN, widest = 0, i, best = null;
+        for (i = 0; i < order.length; i++) { widest = Math.max(widest, order[i].w); }
+        var maxS = Math.min(MAX_SCALE, W / widest);
+        // größte Skalierung, bei der alles ohne Scrollen passt; sonst 1 (bzw. so breit wie möglich)
+        for (var s = maxS; s >= 0.7; s -= 0.05) {
+            var p = pack(order, W, s);
+            if (top + p.height + MARGIN <= availH) { best = { s: s, p: p }; break; }
+        }
+        if (!best) { var s1 = Math.min(1, maxS); best = { s: s1, p: pack(order, W, s1) }; }
+        for (i = 0; i < best.p.pos.length; i++) {
+            var q = best.p.pos[i];
+            placeCard(q.c, MARGIN + q.x, top + q.y, best.s);
+        }
+        data.height = Math.max(availH, Math.round(top + best.p.height + MARGIN));
+        view.height = data.height;
+        view.scale = best.s;
     }
 
     /**
@@ -118,26 +327,54 @@
         if (!views.length) { return data; }
         data.views = views;
         var frameRef = { width: data.width, height: data.height };
+        var flow = !!opts.flow;
+        if (flow) {
+            // schmaler Bildschirm: Bühnenbreite so wählen, dass Bedienelemente groß genug bleiben
+            data.width = Math.max(640, Math.min(frameRef.width, Math.round(opts.viewWidth / 0.62)));
+        }
         if (opts.aspect > 0) {
             data.height = Math.max(600, Math.min(4000, Math.round(data.width * opts.aspect)));
         }
+        var baseH = data.height, maxH = baseH;
 
         for (i = 0; i < views.length; i++) {
-            var list = [];
+            var list = [], pager = [];
             for (j = 0; j < views[i].objects.length; j++) {
                 var o = views[i].objects[j];
                 if (isFullFrame(o, frameRef)) { continue; }
+                if (o.font && o.font.s < MIN_FONT && o.t !== 'meter' && o.t !== 'fader') { o.font.s = MIN_FONT; }
                 if (o.t === 'pager' && o.pages) {
                     o.pages = o.pages.filter(function (p) { return keep[p.id]; });
                     o.x = 0; o.w = data.width;
+                    // Reiter in mehreren Zeilen, wenn sie nicht nebeneinander passen
+                    var perRow = Math.max(1, Math.floor(data.width / 150));
+                    o.rows = Math.ceil(o.pages.length / perRow);
+                    o.y = 0; o.h = 50 * o.rows;
+                    pager.push(o);
+                    continue;
                 }
-                if (o.font && o.font.s < MIN_FONT && o.t !== 'meter' && o.t !== 'fader') { o.font.s = MIN_FONT; }
                 list.push(o);
             }
-            views[i].objects = list;
             alignView(list);
-            fitView(views[i], data);
+            var cards = buildCards(list);
+            views[i].objects = pager.slice();
+            data.height = baseH;
+            if (flow) { layoutFlow(views[i], cards, data, baseH); }
+            else { layoutKeep(views[i], cards, data); }
+            maxH = Math.max(maxH, data.height);
+            views[i].cards = [];
+            for (j = 0; j < cards.length; j++) {
+                views[i].cards.push(cardOut(cards[j]));
+                for (var k = 0; k < cards[j].members.length; k++) {
+                    var m = cards[j].members[k];
+                    delete m._fs; delete m._box;
+                    if (!cards[j].plain) { m.card = true; }
+                    views[i].objects.push(m);
+                }
+            }
         }
+        // Bühne so hoch wie die längste Seite; kürzere Seiten bekommen ihre eigene Höhe
+        data.height = maxH;
         data.optimized = true;
         return data;
     }

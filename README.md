@@ -3,8 +3,12 @@
 Bedienoberfläche für Biamp Tesira im Browser – als Ersatz für Biamp Canvas im lokalen Netz.
 Reines PHP/HTML/JS, keine Frameworks, kein NPM, kein Composer.
 
-**Stand: Schritt 2** – Canvas-Dateien (`.bcv`) werden eingelesen und im Browser als
-Bedienoberfläche dargestellt, live verbunden mit dem Tesira.
+**Getestet mit:** Biamp Tesira SERVER-IO, Firmware **5.7**, und Canvas-Dateien aus dem
+zugehörigen Biamp Canvas.
+
+**Stand:** Canvas-Dateien (`.bcv`) werden eingelesen, als bearbeitbares JSON-Layout abgelegt
+und im Browser als Bedienoberfläche dargestellt, live verbunden mit dem Tesira, wahlweise
+originalgetreu oder neu gestaltet (responsive, mit Designs).
 
 ## Aufbau
 
@@ -114,16 +118,47 @@ Unterstützt: Seitenwahl (Pager), Fader, Mute/Toggle-Buttons, Zahlenfelder, Edit
 Meter, Quellauswahl-Raster (Source Selector), Beschriftungen, Gruppen und Rahmen.
 Noch nicht: Kreuzungspunkt-Raster auf Mixern/Routern (werden als Platzhalter angezeigt).
 
+### Layout als JSON nachbessern
+
+Beim Hochladen wird die .bcv in ein **Layout** übersetzt: `data/canvas/<name>.layout.json`.
+Die Oberfläche liest nur dieses Layout. Es ist gut lesbar (ein Element pro Zeile) und lässt
+sich nachbessern: unter *Canvas-Dateien* → *Layout (JSON)* herunterladen, im Texteditor
+ändern (Positionen `x y w h`, Beschriftungen `cap`, Instance Tags `tag`, Seitennamen …) und
+als `.json` wieder hochladen, oder direkt im Datenordner bearbeiten.
+
+- Ein bearbeitetes Layout wird von einem neuen .bcv-Import **nicht überschrieben**. Die neue
+  Fassung liegt dann als `<name>.layout.new.json` bereit und wird erst mit
+  *Neuen Import übernehmen* aktiv.
+- Vor jedem Ersetzen wird das alte Layout als `<name>.layout.bak.json` gesichert
+  (*Sicherung zurück* tauscht beide).
+- Erkannt wird „bearbeitet“ an einer Prüfsumme, die der Import ins Layout schreibt.
+- Zurück nach .bcv (in den Biamp-Editor) geht es nicht; das Layout ist die Grundlage für den
+  späteren Editor im Browser.
+
 Das Dateiformat ist nicht offiziell dokumentiert; der Leser (`web/lib/CanvasParser.php`)
 wurde aus Beispieldateien abgeleitet. Was er findet, zeigt `/api/canvas.php` als JSON.
 
 ## Oberfläche optimieren
 
-Unter **Einstellungen → Oberfläche optimieren** lässt sich die Canvas-Datei bedienfreundlicher
-anzeigen, ohne die Datei zu ändern (`assets/js/optimize.js`): leere Seiten ausblenden, fast
-bündige Elemente (bis 4 px) ausrichten, Inhalt auf die ganze Fläche unter der Seitenwahl
-vergrößern (max. 1,6-fach), Schrift mindestens 11 px, größere Fader-Knöpfe, LEDs und Tasten,
-Wertanzeige beim Ziehen. Pro Gerät zum Vergleich: `/?optimize=0` bzw. `/?optimize=1`.
+Unter **Einstellungen → Oberfläche optimieren** (Standard für alle Geräte) oder in der Kopfzeile
+der Bedienoberfläche (pro Gerät) wird die Canvas-Oberfläche neu gestaltet, ohne das Layout zu
+ändern (`assets/js/optimize.js`, Stile in `assets/css/canvas.css`):
+
+- Zusammengehörige Elemente (Kanalzug, Gruppe, Rahmen) liegen auf **Karten** mit Titel und
+  festem Abstand zueinander; leere Seiten und der große Seitenrahmen entfallen.
+- Neu gestaltete Bedienelemente: Fader mit Pegel-Füllung und großem Griff, Mute in Warnfarbe,
+  Werte als Chips, schlanke Meter, Quellauswahl als Schaltflächen. Farben kommen aus dem
+  gewählten Design.
+- Der Inhalt füllt den Bildschirm; im Hochformat und auf dem Handy brechen die Karten in
+  Zeilen um (senkrecht scrollen), statt winzig zu werden.
+
+Pro Gerät zum Vergleich: `/?optimize=0` bzw. `/?optimize=1`.
+
+### Kopfzeile der Bedienoberfläche
+
+Oben in der Oberfläche: Verbindungsstatus, Seite, *Optimiert* an/aus, *Größe*
+(Einpassen, Bildschirm füllen, Breite füllen mit Scrollen), Design, Vollbild, Einstellungen.
+Mit ▴ lässt sie sich ausblenden (▾ unten rechts holt sie zurück). Die Wahl gilt pro Gerät.
 
 ## Themes
 

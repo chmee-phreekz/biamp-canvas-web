@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $saved = isset($_GET['saved']);
-$v = '?v=4';
+$v = '?v=5';
 $themeSettings = $saved || !$_POST ? Settings::load() : $values;
 ?><!DOCTYPE html>
 <html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
@@ -106,9 +106,11 @@ $themeSettings = $saved || !$_POST ? Settings::load() : $values;
                     <input type="checkbox" name="optimizeUi" value="1" <?php echo !empty($values['optimizeUi']) ? 'checked' : ''; ?>>
                     <strong>Oberfläche optimieren</strong>
                 </label>
-                <span class="hint">Zeigt die Canvas-Datei bedienfreundlicher an, die Datei selbst bleibt unverändert:
-                    leere Seiten ausblenden, fast bündige Elemente ausrichten, Inhalt auf die ganze Bildschirmfläche
-                    vergrößern, größere Fader-Knöpfe und Tasten für Touch, Wertanzeige beim Ziehen.
+                <span class="hint">Standard für alle Geräte; jedes Gerät kann es in der Kopfzeile der Oberfläche
+                    selbst umschalten. Gestaltet die Canvas-Oberfläche neu, das Layout bleibt unverändert:
+                    Kanalzüge und Gruppen als Karten mit festen Abständen, neue Fader, Taster, Meter und
+                    Quellauswahl in den Farben des Designs, füllt den Bildschirm und bricht auf Tablet
+                    und Handy in Zeilen um.
                     Zum Vergleich auf einem Gerät: <a href="index.php?optimize=0">Original</a> ·
                     <a href="index.php?optimize=1">optimiert</a>.</span>
             </fieldset>
