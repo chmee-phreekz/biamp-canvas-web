@@ -1,0 +1,146 @@
+/* @theme
+ * name: Dark Industrial
+ * mode: dark
+ * description: Dunkle Schaltschrank-Felder, Stahllinien, ein Warn-Akzent
+ * swatches: #202a2d #2b373a #697e7c #e4e6d3 #e9b45c
+ */
+@import url("_base.css");
+
+:root {
+    color-scheme: dark;
+    --amber: #e9b45c;
+
+    --bg: #202a2d;
+    --fg: #e4e6d3;
+    --muted: #a9b2a6;
+    --surface: #2b373a;
+    --surface-2: #161e20;
+    --edge: #697e7c;
+    --edge-strong: #819797;
+    --accent: #e9b45c;
+    --on-accent: #111820;
+    --focus: #e5c779;
+    --danger: #e9b45c;
+    --on-danger: #111820;
+    --ok: #3f6b4e;
+    --warn: #8a6a2c;
+    --err: #8f3a2c;
+    --on-status: #f1f2e6;
+
+    --font: 'IBM Plex Sans Condensed', Arial, Helvetica, sans-serif;
+    --font-display: 'IBM Plex Sans Condensed', Arial, Helvetica, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+    --font-size: 15px;
+    --title-size: 22px;
+    --title-weight: 700;
+    --title-spacing: .04em;
+    --title-transform: uppercase;
+    --heading-size: 11px;
+    --heading-weight: 700;
+    --heading-spacing: .08em;
+    --heading-transform: uppercase;
+    --heading-color: var(--muted);
+    --label-size: 11px;
+    --label-spacing: .07em;
+    --label-transform: uppercase;
+    --value-font: 'IBM Plex Mono', Consolas, monospace;
+
+    --radius: 2px;
+    --radius-lg: 2px;
+    --card-bg: var(--surface);
+    --card-border: 1px solid var(--edge);
+    --card-shadow: inset 0 1px 0 rgba(228, 230, 211, .06);
+
+    --topbar-bg: #182124;
+    --topbar-fg: var(--fg);
+    --topbar-edge: 1px solid var(--edge);
+    --nav-fg: var(--muted);
+    --nav-active-bg: #354347;
+    --nav-active-fg: var(--fg);
+
+    --btn-bg: #354347;
+    --btn-fg: var(--fg);
+    --btn-edge: #819797;
+    --btn-bg-active: #3e4e52;
+    --btn-transform: uppercase;
+    --btn-spacing: .05em;
+    --btn-weight: 600;
+    --input-bg: #222d30;
+    --input-fg: var(--fg);
+    --input-edge: var(--edge);
+
+    --fader-width: 44px;
+    --fader-track-bg: linear-gradient(90deg, #121a1c, #1b2427 50%, #121a1c);
+    --fader-track-edge: #4c5d5c;
+    --fader-ticks: repeating-linear-gradient(to top, rgba(129, 151, 151, .45) 0 1px, transparent 1px 10%);
+    --fader-fill: var(--amber);
+    --fader-fill-width: 4px;
+    --fader-knob-height: 28px;
+    --fader-knob-bg: linear-gradient(#a7b1af, #7d8a89 48%, #5e6b6a 52%, #788584);
+    --fader-knob-edge: #111820;
+    --fader-knob-radius: 2px;
+    --fader-knob-shadow: 0 3px 5px rgba(0, 0, 0, .55);
+    --fader-knob-line: var(--amber);
+    --fader-knob-active: linear-gradient(#c3ccca, #96a2a1 48%, #75817f 52%, #909c9a);
+
+    --toggle-bg: #354347;
+    --toggle-fg: var(--fg);
+    --toggle-edge: #819797;
+    --toggle-on-bg: var(--amber);
+    --toggle-on-fg: #111820;
+    --toggle-on-edge: #f3cd8a;
+
+    --meter-width: 20px;
+    --meter-bg: #121a1c;
+    --meter-edge: #4c5d5c;
+    --meter-radius: 2px;
+    --meter-low: #8fb08a;
+    --meter-mid: #e9b45c;
+    --meter-high: #e0664a;
+    --meter-peak: var(--fg);
+    --meter-segments: repeating-linear-gradient(to top, transparent 0 4px, #121a1c 4px 6px);
+
+    --canvas-bg: var(--bg);
+    --frame-bg: rgba(43, 55, 58, .6);
+    --frame-edge: var(--edge);
+    --frame-title-fg: var(--muted);
+    --tab-bg: #2b373a;
+    --tab-fg: var(--muted);
+    --tab-active-bg: var(--amber);
+    --tab-active-fg: #111820;
+}
+
+/* Zier: Warnstreifen unter der Kopfzeile, nummernschildartige Überschriften */
+.topbar { position: relative; }
+.topbar::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 4px;
+    background: repeating-linear-gradient(-45deg, var(--amber) 0 8px, #182124 8px 16px);
+}
+.topbar + main { margin-top: 5px; }
+.card h2, .strip-title, .tab { font-family: var(--font-mono); }
+.card h2::before { content: "▮ "; color: var(--amber); }
+.fader-value, .meter-value { font-size: 12px; }
+
+/* ---------- Bedienoberfläche ---------- */
+:root {
+    --cv-stage-bg: var(--bg);
+    --cv-panel-bg: var(--surface);
+    --cv-panel-edge: #4c5d5c;
+    --cv-panel-shadow: inset 0 1px 0 rgba(228, 230, 211, .06);
+    --cv-scale-fg: #93a09b;
+    --cv-edit-bg: #161e20;
+    --cv-edit-fg: var(--amber);
+    --cv-edit-edge: #4c5d5c;
+    --cv-led-off: radial-gradient(circle at 40% 35%, #7d8a89, #3e4b4e 60%, #222c2f);
+    --cv-led-on: radial-gradient(circle at 40% 35%, #fff1d2, var(--amber) 50%, #a9782d);
+    --cv-led-on-glow: 0 0 10px rgba(233, 180, 92, .65);
+    --cv-led-edge: #111820;
+    --cv-group-edge: #4c5d5c;
+    --cv-pager-bg: #182124;
+    --cv-pager-edge: #111820;
+    --t-thumb-w: 32px;
+    --t-thumb-h: 18px;
+}
+.cv-pager { box-shadow: 0 4px 0 -1px transparent; }
+.cv-page { letter-spacing: .04em; font-family: var(--font-mono); font-weight: 500; }
+.cv-group .cv-label, .cv-grid-label { font-family: var(--font-mono); }

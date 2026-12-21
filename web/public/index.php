@@ -1,28 +1,31 @@
 <?php
 // Bedienoberfläche: zeigt die aktive Canvas-Datei.
+foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
+    if (is_file($lib . '/Settings.php')) {
+        require_once $lib . '/Settings.php';
+        require_once $lib . '/Themes.php';
+        break;
+    }
+}
+$themeSettings = Settings::load();
+Themes::handleQuery();
+$theme = Themes::current($themeSettings);
 header('Content-Type: text/html; charset=utf-8');
-$v = '?v=3';
+$v = '?v=4';
 ?><!DOCTYPE html>
-<html lang="de" data-theme="canvas">
+<html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Tesira Web</title>
+<?php // Design: Einstellungen > Gerät (Cookie, auch per ?theme=<id>), siehe docs/themes.md ?>
+<link rel="stylesheet" href="assets/fonts/fonts.css<?php echo $v; ?>">
 <link rel="stylesheet" href="assets/css/canvas.css<?php echo $v; ?>">
-<link rel="stylesheet" id="theme-css" href="assets/css/themes/canvas.css<?php echo $v; ?>">
-<script>
-// Theme: ?theme=name oder zuletzt gewählt (localStorage), Standard "canvas"
-(function () {
-    var m = /[?&]theme=([A-Za-z0-9_-]+)/.exec(location.search), t = null;
-    try { t = m ? m[1] : localStorage.getItem('tesiraTheme'); if (m) { localStorage.setItem('tesiraTheme', m[1]); } } catch (e) {}
-    if (t && t !== 'canvas') {
-        document.documentElement.setAttribute('data-theme', t);
-        document.getElementById('theme-css').href = 'assets/css/themes/' + t + '.css<?php echo $v; ?>';
-    }
-})();
-</script>
+<?php if ($theme): ?>
+<link rel="stylesheet" id="theme-css" href="<?php echo htmlspecialchars($theme['url'], ENT_QUOTES, 'UTF-8'); ?>">
+<?php endif; ?>
 </head>
 <body class="cv-body">
 <div id="app" class="cv-root">

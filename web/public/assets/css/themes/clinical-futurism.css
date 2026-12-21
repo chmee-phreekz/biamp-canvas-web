@@ -1,0 +1,159 @@
+/* @theme
+ * name: Clinical Futurism
+ * mode: dark
+ * description: Dunkler Messschirm, Cyan-Linien, Koralle für Spitzen
+ * swatches: #071419 #0d222a #e8eeed #83d6ea #ff917d
+ */
+@import url("_base.css");
+
+:root {
+    color-scheme: dark;
+    --cyan: #83d6ea;
+    --coral: #ff917d;
+    --chassis: #e8eeed;
+
+    --bg: #071419;
+    --fg: #d9f4f8;
+    --muted: #8ba9b2;
+    --surface: #0b1c23;
+    --surface-2: #040e12;
+    --edge: #31505b;
+    --edge-strong: #456a77;
+    --accent: #83d6ea;
+    --on-accent: #102b34;
+    --focus: #ffffff;
+    --danger: #ff917d;
+    --on-danger: #221c1e;
+    --ok: #1f6b6b;
+    --warn: #7a6420;
+    --err: #8c3b30;
+    --on-status: #eafcff;
+
+    --font: 'Jost', 'Avenir Next', 'Segoe UI', Arial, sans-serif;
+    --font-display: 'Jost', 'Avenir Next', 'Segoe UI', Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    --font-size: 14px;
+    --title-size: 20px;
+    --title-weight: 500;
+    --title-spacing: .3em;
+    --title-transform: uppercase;
+    --heading-size: 12px;
+    --heading-weight: 600;
+    --heading-spacing: .12em;
+    --heading-transform: uppercase;
+    --heading-color: var(--cyan);
+    --label-size: 11px;
+    --label-spacing: .1em;
+    --label-transform: uppercase;
+    --value-font: 'JetBrains Mono', Consolas, monospace;
+
+    --radius: 0;
+    --radius-lg: 0;
+    --card-bg:
+        linear-gradient(var(--cyan), var(--cyan)) top left / 12px 1px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) top left / 1px 12px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) top right / 12px 1px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) top right / 1px 12px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) bottom left / 12px 1px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) bottom left / 1px 12px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) bottom right / 12px 1px no-repeat,
+        linear-gradient(var(--cyan), var(--cyan)) bottom right / 1px 12px no-repeat,
+        rgba(13, 34, 42, .88);
+    --card-border: 1px solid var(--edge);
+    --page-texture: radial-gradient(rgba(131, 214, 234, .16) 1px, transparent 1.4px) 0 0 / 14px 14px;
+
+    --topbar-bg: var(--chassis);
+    --topbar-fg: #172a31;
+    --topbar-edge: 1px solid #ffffff;
+    --nav-fg: #31505b;
+    --nav-active-bg: #172a31;
+    --nav-active-fg: var(--cyan);
+
+    --btn-bg: #0d222a;
+    --btn-fg: #a6d8e6;
+    --btn-edge: #456a77;
+    --btn-bg-active: #133340;
+    --btn-transform: uppercase;
+    --btn-spacing: .08em;
+    --btn-weight: 600;
+    --input-bg: #0d222a;
+    --input-fg: var(--fg);
+    --input-edge: #456a77;
+
+    --fader-width: 38px;
+    --fader-track-bg: rgba(4, 14, 18, .9);
+    --fader-track-edge: #31505b;
+    --fader-track-radius: 0;
+    --fader-ticks: repeating-linear-gradient(to top, rgba(131, 214, 234, .32) 0 1px, transparent 1px 5%);
+    --fader-fill: var(--cyan);
+    --fader-fill-width: 2px;
+    --fader-knob-height: 20px;
+    --fader-knob-bg: rgba(7, 20, 25, .92);
+    --fader-knob-edge: var(--cyan);
+    --fader-knob-radius: 0;
+    --fader-knob-shadow: 0 0 10px rgba(131, 214, 234, .35);
+    --fader-knob-line: var(--cyan);
+    --fader-knob-active: #12323d;
+
+    --toggle-bg: #0d222a;
+    --toggle-fg: #a6d8e6;
+    --toggle-edge: #456a77;
+    --toggle-on-bg: var(--coral);
+    --toggle-on-fg: #221c1e;
+    --toggle-on-edge: var(--coral);
+    --toggle-on-shadow: 0 0 12px rgba(255, 145, 125, .45);
+
+    --meter-width: 16px;
+    --meter-bg: rgba(4, 14, 18, .9);
+    --meter-edge: #31505b;
+    --meter-radius: 0;
+    --meter-low: #4da6c0;
+    --meter-mid: #83d6ea;
+    --meter-high: #ff917d;
+    --meter-peak: var(--coral);
+    --meter-segments: repeating-linear-gradient(to top, transparent 0 3px, rgba(4, 14, 18, .95) 3px 4px);
+
+    --canvas-bg: var(--bg);
+    --frame-bg: rgba(13, 34, 42, .55);
+    --frame-edge: #31505b;
+    --frame-title-fg: var(--cyan);
+    --label-fg: var(--fg);
+    --tab-bg: #0d222a;
+    --tab-fg: #a6d8e6;
+    --tab-active-bg: #a6e6f0;
+    --tab-active-fg: #102b34;
+}
+
+/* Zier: helles Gehäuse oben, feine Cyan-Linien, Messwerte in Monospace */
+.topbar { box-shadow: 0 1px 0 #c9d7dd, 0 2px 0 #31505b; }
+.topbar h1 { font-weight: 500; }
+.topbar .theme-pick select { background: #ffffff; color: #172a31; border-color: #8ba9b2; }
+.card h2, .strip-title, .tab { font-family: var(--font-mono); }
+.card h2 { border-bottom: 1px solid var(--edge); padding-bottom: 8px; }
+.fader-value, .meter-value { color: var(--cyan); font-size: 12px; }
+.frame { border-radius: 0; }
+
+/* ---------- Bedienoberfläche ---------- */
+:root {
+    --cv-stage-bg: var(--bg);
+    --cv-panel-bg: rgba(11, 28, 35, .88);
+    --cv-panel-edge: #31505b;
+    --cv-scale-fg: #8ba9b2;
+    --cv-edit-bg: #040e12;
+    --cv-edit-fg: var(--cyan);
+    --cv-edit-edge: #31505b;
+    --cv-led-off: radial-gradient(circle, #0d222a 55%, #163a46);
+    --cv-led-on: radial-gradient(circle, #d9f4f8, var(--cyan) 45%, #2d7f93);
+    --cv-led-on-glow: 0 0 12px rgba(131, 214, 234, .7);
+    --cv-led-edge: #456a77;
+    --cv-group-edge: #31505b;
+    --cv-pager-bg: var(--chassis);
+    --cv-pager-edge: #c9d7dd;
+    --t-thumb-w: 30px;
+    --t-thumb-h: 14px;
+    --t-track-width: 3px;
+}
+.cv-page { letter-spacing: .04em; background: transparent; color: #31505b; font-family: var(--font-mono); font-weight: 600; }
+.cv-page.is-active { background: #172a31; color: var(--cyan); }
+.cv-group .cv-label, .cv-grid-label, .cv-toggle, .cv-button { font-family: var(--font-mono); }
+.cv-meter-peak { box-shadow: 0 0 6px var(--coral); }

@@ -1,6 +1,15 @@
 <?php
 // Canvas-Dateien hochladen, auswählen und löschen.
 require __DIR__ . '/../lib/CanvasStore.php';
+foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
+    if (is_file($lib . '/Settings.php')) {
+        require_once $lib . '/Settings.php';
+        require_once $lib . '/Themes.php';
+        break;
+    }
+}
+$themeSettings = Settings::load();
+Themes::handleQuery();
 header('Content-Type: text/html; charset=utf-8');
 
 function h($s)
@@ -52,14 +61,14 @@ foreach ($files as $f) {
         $info[$f['name']] = 'Fehler: ' . $e->getMessage();
     }
 }
-$v = '?v=3';
+$v = '?v=4';
 ?><!DOCTYPE html>
-<html lang="de">
+<html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tesira Web – Canvas-Dateien</title>
-<link rel="stylesheet" href="assets/css/app.css<?php echo $v; ?>">
+<?php echo Themes::headTags($themeSettings, $v); ?>
 </head>
 <body>
 <header class="topbar">
@@ -70,6 +79,7 @@ $v = '?v=3';
         <a href="settings.php">Einstellungen</a>
         <a href="test.php">Test</a>
     </nav>
+    <?php echo Themes::pickerHtml($themeSettings); ?>
     <div id="status" class="status off">Keine Verbindung</div>
 </header>
 
@@ -117,5 +127,6 @@ $v = '?v=3';
 </main>
 <script src="assets/js/tesira.js<?php echo $v; ?>"></script>
 <script src="assets/js/status.js<?php echo $v; ?>"></script>
+<script src="assets/js/theme.js<?php echo $v; ?>"></script>
 </body>
 </html>

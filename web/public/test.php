@@ -1,14 +1,23 @@
 <?php
 // Testseite für Schritt 1: Fader, Mute und Meter per Instance Tag.
+foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
+    if (is_file($lib . '/Settings.php')) {
+        require_once $lib . '/Settings.php';
+        require_once $lib . '/Themes.php';
+        break;
+    }
+}
+$themeSettings = Settings::load();
+Themes::handleQuery();
 header('Content-Type: text/html; charset=utf-8');
-$v = '?v=2';
+$v = '?v=4';
 ?><!DOCTYPE html>
-<html lang="de">
+<html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Tesira Web – Verbindungstest</title>
-<link rel="stylesheet" href="assets/css/app.css<?php echo $v; ?>">
+<?php echo Themes::headTags($themeSettings, $v); ?>
 </head>
 <body>
 <header class="topbar">
@@ -19,6 +28,7 @@ $v = '?v=2';
         <a href="settings.php">Einstellungen</a>
         <a href="test.php" class="current">Test</a>
     </nav>
+    <?php echo Themes::pickerHtml($themeSettings); ?>
     <div id="status" class="status off">Keine Verbindung</div>
 </header>
 
@@ -69,5 +79,6 @@ $v = '?v=2';
 <script>window.TESIRA_PAGE_HAS_CONNECTION = true;</script>
 <script src="assets/js/status.js<?php echo $v; ?>"></script>
 <script src="assets/js/test.js<?php echo $v; ?>"></script>
+<script src="assets/js/theme.js<?php echo $v; ?>"></script>
 </body>
 </html>

@@ -1,0 +1,143 @@
+/* @theme
+ * name: Ulmer Schule
+ * mode: light
+ * description: Sachlich, Raster, Blau und Signalorange
+ * swatches: #f5f5ef #ffffff #20282b #146a91 #d66a28
+ */
+@import url("_base.css");
+
+:root {
+    color-scheme: light;
+    --signal: #d66a28;
+
+    --bg: #f5f5ef;
+    --fg: #20282b;
+    --muted: #5b6468;
+    --surface: #ffffff;
+    --surface-2: #eceee8;
+    --edge: #c8ccc4;
+    --edge-strong: #20282b;
+    --accent: #146a91;
+    --on-accent: #ffffff;
+    --focus: #d66a28;
+    --danger: #d66a28;
+    --on-danger: #ffffff;
+    --ok: #146a91;
+    --warn: #c98a1b;
+    --err: #b3261e;
+    --on-status: #ffffff;
+
+    --font: 'IBM Plex Sans', Arial, Helvetica, sans-serif;
+    --font-display: 'Barlow', Arial, Helvetica, sans-serif;
+    --font-mono: 'IBM Plex Mono', 'JetBrains Mono', Consolas, monospace;
+    --font-size: 15px;
+    --title-size: 24px;
+    --title-weight: 600;
+    --title-spacing: -.02em;
+    --heading-size: 15px;
+    --heading-weight: 600;
+    --heading-spacing: .08em;
+    --heading-transform: uppercase;
+    --heading-color: var(--fg);
+    --label-size: 12px;
+    --label-spacing: .04em;
+    --value-font: 'IBM Plex Mono', Consolas, monospace;
+
+    --radius: 2px;
+    --radius-lg: 0;
+    --card-bg: var(--surface);
+    --card-border: 1px solid var(--edge);
+    --card-shadow: none;
+
+    --topbar-bg: #20282b;
+    --topbar-fg: #ffffff;
+    --topbar-edge: 4px solid var(--accent);
+    --nav-fg: #c8ccc4;
+    --nav-active-bg: var(--accent);
+    --nav-active-fg: #ffffff;
+
+    --btn-bg: #ffffff;
+    --btn-fg: var(--fg);
+    --btn-edge: var(--fg);
+    --btn-bg-active: #eef3f5;
+    --btn-weight: 600;
+    --input-bg: #ffffff;
+    --input-fg: var(--fg);
+    --input-edge: var(--edge);
+
+    --fader-width: 40px;
+    --fader-track-bg: #ffffff;
+    --fader-track-edge: var(--edge);
+    --fader-track-radius: 0;
+    --fader-ticks: repeating-linear-gradient(to top, #e1e4dd 0 1px, transparent 1px 10%);
+    --fader-fill: var(--accent);
+    --fader-fill-width: 4px;
+    --fader-knob-height: 22px;
+    --fader-knob-bg: #20282b;
+    --fader-knob-edge: #20282b;
+    --fader-knob-radius: 2px;
+    --fader-knob-shadow: none;
+    --fader-knob-line: var(--signal);
+    --fader-knob-active: #146a91;
+
+    --toggle-bg: #ffffff;
+    --toggle-fg: var(--fg);
+    --toggle-edge: var(--fg);
+    --toggle-on-bg: var(--signal);
+    --toggle-on-fg: #ffffff;
+    --toggle-on-edge: var(--signal);
+
+    --meter-width: 20px;
+    --meter-bg: #eceee8;
+    --meter-edge: var(--edge);
+    --meter-radius: 0;
+    --meter-low: #146a91;
+    --meter-mid: #d6a128;
+    --meter-high: #d66a28;
+    --meter-peak: #20282b;
+
+    --canvas-bg: var(--bg);
+    --frame-bg: #ffffff;
+    --frame-edge: var(--edge);
+    --frame-title-fg: var(--fg);
+    --tab-bg: #ffffff;
+    --tab-fg: var(--fg);
+    --tab-active-bg: #20282b;
+    --tab-active-fg: #ffffff;
+}
+
+/* Zier: schwere Linie über jeder Karte, blaue Kennlinie an Überschriften */
+.card { border-top: 5px solid var(--fg); padding: 16px 18px; }
+.card h2 { border-left: 4px solid var(--accent); padding-left: 10px; line-height: 1.1; }
+.frame { border-top: 5px solid var(--fg); }
+.topbar h1::before {
+    content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .45em;
+    border-radius: 50%; background: var(--signal); vertical-align: .02em;
+}
+main button:hover { background: #eef3f5; }
+main .toggle.on:hover { background: var(--signal); }
+
+/* ---------- Bedienoberfläche ---------- */
+:root {
+    --cv-stage-bg: var(--bg);
+    --cv-panel-bg: #ffffff;
+    --cv-panel-edge: var(--edge);
+    --cv-scale-fg: #7a8387;
+    --cv-edit-bg: #20282b;
+    --cv-edit-fg: #ffffff;
+    --cv-edit-edge: #20282b;
+    --cv-led-off: #eceee8;
+    --cv-led-on: #146a91;
+    --cv-led-on-glow: none;
+    --cv-led-edge: #20282b;
+    --cv-group-edge: var(--edge);
+    --cv-pager-bg: #20282b;
+    --cv-pager-edge: #3a4448;
+    --t-thumb-w: 30px;
+    --t-thumb-h: 14px;
+    --fader-track-bg: #e1e4dd;
+}
+.cv-fader, .cv-meter, .cv-grid { border-top: 4px solid var(--fg); }
+.cv-page { background: transparent; color: #c8ccc4; font-weight: 600; text-transform: none; }
+.cv-page.is-active { background: var(--accent); color: #ffffff; }
+.cv-grid-item.is-on .cv-led { border-color: var(--accent); }
