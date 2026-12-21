@@ -29,9 +29,29 @@ require __DIR__ . '/src/Version.php';
 error_reporting(E_ALL);
 set_time_limit(0);
 
+/**
+ * Protokollzeile ausgeben. Höchstens LOG_MAX Zeilen pro Minute, der Rest wird nur gezählt:
+ * Der Container Manager der Synology kommt mit Protokollfluten schlecht zurecht.
+ */
+const LOG_MAX = 60;
 function logmsg($msg)
 {
-    fwrite(STDOUT, '[' . date('Y-m-d H:i:s') . '] ' . $msg . "\n");
+    static $minute = 0, $count = 0, $dropped = 0;
+    $now = time();
+    $m = intdiv($now, 60);
+    if ($m !== $minute) {
+        if ($dropped > 0) {
+            fwrite(STDOUT, '[' . date('Y-m-d H:i:s') . "] … $dropped weitere Zeilen in der letzten Minute ausgelassen\n");
+        }
+        $minute = $m;
+        $count = 0;
+        $dropped = 0;
+    }
+    if (++$count > LOG_MAX) {
+        $dropped++;
+        return;
+    }
+    fwrite(STDOUT, '[' . date('Y-m-d H:i:s', $now) . '] ' . $msg . "\n");
 }
 
 $listen = getenv('BRIDGE_LISTEN') ?: '127.0.0.1:8081';

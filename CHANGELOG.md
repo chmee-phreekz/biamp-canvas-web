@@ -2,6 +2,11 @@
 
 Versionen nach dem Schema Major.Minor.Patch. Die aktuelle Version steht in `VERSION`.
 
+## 0.9.2 – 2026-12-21
+
+- Protokoll der Brücke höchstens 60 Zeilen pro Minute (bei ständigen Neuverbindungen schrieb
+  0.9.0 sehr viele Zeilen, damit kommt der Container Manager der Synology schlecht zurecht).
+
 ## 0.9.1 – 2026-12-21
 
 - Sicherheitsmodus für die Tesira-Verbindung: Antwortet der Tesira nicht mehr oder trennt er
