@@ -91,3 +91,10 @@ button:active { background: #4b5566; }
 .notice { padding: 8px 12px; border-radius: 4px; font-size: 14px; }
 .notice.ok { background: #1f4f30; }
 .notice.err { background: #5a1f1f; }
+.files { width: 100%; border-collapse: collapse; }
+.files td { padding: 10px 6px; border-top: 1px solid #343941; vertical-align: middle; }
+.files tr.active td { background: #22302a; }
+.files .actions { text-align: right; white-space: nowrap; }
+.files .actions form { display: inline-block; margin-left: 6px; }
+.badge { font-size: 11px; background: #1f6f3a; padding: 2px 8px; border-radius: 10px; margin-left: 6px; }
+button.danger { background: #5a2626; }

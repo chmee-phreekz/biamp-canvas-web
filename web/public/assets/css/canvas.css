@@ -1,0 +1,102 @@
+/*
+ * Grundgerüst der Bedienoberfläche. Nur Aufbau und Maße, alle Farben und
+ * Schriften kommen aus Theme-Variablen (siehe themes/canvas.css).
+ *
+ * Klassen:  .cv-root .cv-stage .cv-view  .cv (jedes Element) und je Typ
+ *           .cv-fader .cv-toggle .cv-button .cv-edit .cv-editspin .cv-meter
+ *           .cv-grid .cv-static .cv-group .cv-frame .cv-pager .cv-matrix
+ * Zustände: .is-on .is-active .is-unknown .is-disabled .is-vertical
+ *           .is-horizontal .is-vertical-text .is-bold .is-offline (auf .cv-root)
+ * Datei-Farben (vom Theme frei nutzbar): --f-text --f-back --f-border
+ *           --f-hilite --f-shadow --f-thumb --f-on --f-off --f-size --f-stage-bg
+ */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+.cv-body { background: var(--t-page-bg, #000); font-family: var(--t-font, Tahoma, sans-serif); color: var(--t-text, #ddd);
+    -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.cv-root { position: fixed; inset: 0; overflow: hidden; background: var(--t-stage-outer, var(--t-stage-bg)); }
+.cv-stage { position: absolute; left: 50%; top: 50%; transform-origin: center center;
+    background: var(--t-stage-bg); overflow: hidden; }
+.cv-view { position: absolute; inset: 0; }
+.cv { position: absolute; font-size: var(--t-font-size, var(--f-size, 11px)); line-height: 1.2; }
+.cv.is-bold { font-weight: bold; }
+.cv-root.is-offline .cv-view { filter: var(--t-offline-filter, grayscale(0.7) opacity(0.6)); }
+
+.cv-message { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); text-align: center;
+    font-size: 18px; line-height: 1.6; color: var(--t-text); }
+.cv-message a { color: var(--t-accent); }
+
+.cv-toolbar { position: fixed; right: 8px; bottom: 8px; z-index: 10000; display: flex; gap: 6px; align-items: center; opacity: .55; }
+.cv-toolbar:hover { opacity: 1; }
+.cv-status, .cv-menu { width: 30px; height: 30px; border-radius: 15px; display: inline-flex; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.55); color: #fff; text-decoration: none; font-size: 15px; }
+.cv-status.on { color: #3ddc84; } .cv-status.warn { color: #f1c40f; } .cv-status.off { color: #e74c3c; }
+
+/* Beschriftungen */
+.cv-static, .cv-group, .cv-button, .cv-toggle, .cv-matrix { display: flex; align-items: center; justify-content: center; text-align: center; }
+.cv-label { display: block; padding: 0 2px; overflow: hidden; }
+.cv.is-vertical-text .cv-label { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.cv-group.is-vertical-text { justify-content: flex-start; }
+.cv-group { pointer-events: none; }
+.cv-frame { pointer-events: none; }
+.cv-static .cv-label { white-space: nowrap; }
+/* einfache Beschriftung: Text oben (liegt oft hinter einem Meter) */
+.cv-static.is-style-4 { align-items: flex-start; padding-top: 1px; }
+
+/* Taster */
+.cv-toggle, .cv-button { cursor: pointer; }
+.cv-button.is-disabled { cursor: default; }
+
+/* Fader */
+.cv-fader { cursor: ns-resize; touch-action: none; }
+.cv-fader.is-horizontal { cursor: ew-resize; }
+.cv-fader-body { position: absolute; inset: 0; display: flex; justify-content: center; padding: 10px 2px; }
+.cv-fader.is-horizontal .cv-fader-body { padding: 2px 10px; align-items: center; }
+.cv-fader-track { position: relative; width: var(--t-track-width, 4px); height: 100%; margin: 0 6px; }
+.cv-fader.is-horizontal .cv-fader-track { height: var(--t-track-width, 4px); width: 100%; }
+.cv-fader-fill { position: absolute; left: 0; right: 0; bottom: 0; }
+.cv-fader.is-horizontal .cv-fader-fill { top: 0; bottom: 0; left: 0; }
+.cv-fader-thumb { position: absolute; left: 50%; width: var(--t-thumb-w, 15px); height: var(--t-thumb-h, 10px);
+    margin-left: calc(var(--t-thumb-w, 15px) / -2); margin-bottom: calc(var(--t-thumb-h, 10px) / -2); }
+.cv-fader.is-horizontal .cv-fader-thumb { top: 50%; left: auto; width: var(--t-thumb-h, 10px); height: var(--t-thumb-w, 15px);
+    margin: calc(var(--t-thumb-w, 15px) / -2) 0 0 calc(var(--t-thumb-h, 10px) / -2); }
+
+/* Skalen */
+.cv-scale { position: relative; width: 24px; height: 100%; font-size: 9px; }
+.cv-tick { position: absolute; transform: translateY(-50%); white-space: nowrap; }
+.cv-scale-left .cv-tick { right: 2px; }
+.cv-scale-right .cv-tick { left: 2px; }
+
+/* Zahlenfelder */
+.cv-edit, .cv-editspin { display: flex; align-items: stretch; }
+.cv-edit-input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; text-align: center;
+    font: inherit; font-size: inherit; background: transparent; color: inherit; padding: 0; -webkit-user-select: text; user-select: text; }
+.cv-spin { width: 22px; border: 0; padding: 0; font-size: 9px; cursor: pointer; }
+.cv-editspin .cv-edit-input { margin-right: 22px; }
+.cv-editspin .cv-spin { position: absolute; right: 0; height: 50%; }
+.cv-editspin .cv-spin-up { top: 0; }
+.cv-editspin .cv-spin-down { bottom: 0; }
+
+/* Meter */
+.cv-meter { display: flex; flex-direction: column; padding: 4px 3px 2px; }
+.cv-meter-body { flex: 1; display: flex; min-height: 0; }
+.cv-meter-bar { position: relative; flex: 1; overflow: hidden; min-width: 6px; }
+.cv-meter-mask { position: absolute; left: 0; right: 0; top: 0; height: 100%; }
+.cv-meter-peak { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; }
+.cv-meter.is-horizontal .cv-meter-mask { left: auto; right: 0; top: 0; bottom: 0; width: 100%; height: auto; }
+.cv-meter.is-horizontal .cv-meter-peak { top: 0; bottom: 0; width: 2px; height: auto; }
+.cv-meter .cv-scale { width: 22px; font-size: 8px; }
+.cv-meter-value { text-align: center; font-size: 9px; padding-top: 2px; white-space: nowrap; }
+
+/* Quellauswahl */
+.cv-grid { display: grid; }
+.cv-grid-item { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 4px; cursor: pointer; min-height: 0; }
+.cv-grid-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cv-led { flex: none; width: var(--t-led-size, 36px); height: var(--t-led-size, 36px); max-height: 90%; aspect-ratio: 1; border-radius: 50%; }
+
+/* Seitenwahl */
+.cv-pager { display: flex; }
+.cv-page { flex: 1; border: 0; margin: 0; font: inherit; font-size: inherit; cursor: pointer; padding: 0 4px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.cv-matrix { border: 1px dashed currentColor; opacity: .5; }

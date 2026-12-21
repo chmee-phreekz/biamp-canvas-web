@@ -3,8 +3,8 @@
 Bedienoberfläche für Biamp Tesira im Browser – als Ersatz für Biamp Canvas im lokalen Netz.
 Reines PHP/HTML/JS, keine Frameworks, kein NPM, kein Composer.
 
-**Stand: Schritt 1** – Verbindung zum Tesira und eine Testseite mit Fader, Mute und Meter.
-Der Import von Canvas-Dateien (`.bcv`) folgt in Schritt 2.
+**Stand: Schritt 2** – Canvas-Dateien (`.bcv`) werden eingelesen und im Browser als
+Bedienoberfläche dargestellt, live verbunden mit dem Tesira.
 
 ## Aufbau
 
@@ -73,9 +73,29 @@ php tools/tesira-sim.php 127.0.0.1:2323
 TESIRA_HOST=127.0.0.1 TESIRA_PORT=2323 BRIDGE_LISTEN=127.0.0.1:8081 php bridge/server.php
 ```
 
+## Canvas-Dateien
+
+Unter `/canvas.php` lädst du eine Datei aus Biamp Canvas hoch (z. B. `Projekt.bcv`). Sie wird
+im Datenordner abgelegt und ist danach unter `/` als Bedienoberfläche zu sehen. Mehrere Dateien
+sind möglich, eine davon ist aktiv.
+
+Unterstützt: Seitenwahl (Pager), Fader, Mute/Toggle-Buttons, Zahlenfelder, Edit-Spin,
+Meter, Quellauswahl-Raster (Source Selector), Beschriftungen, Gruppen und Rahmen.
+Noch nicht: Kreuzungspunkt-Raster auf Mixern/Routern (werden als Platzhalter angezeigt).
+
+Das Dateiformat ist nicht offiziell dokumentiert; der Leser (`web/lib/CanvasParser.php`)
+wurde aus Beispieldateien abgeleitet. Was er findet, zeigt `/api/canvas.php` als JSON.
+
+## Themes
+
+Die Oberfläche nutzt semantische Klassen (`.cv-fader`, `.cv-meter`, …) und CSS-Variablen.
+Themes liegen in `web/public/assets/css/themes/<name>.css` und werden mit `?theme=<name>`
+gewählt (wird im Browser gemerkt). Standard ist `canvas` (nah am Original, nutzt die Farben
+aus der Datei). Die verfügbaren Klassen und Variablen stehen im Kopf von `assets/css/canvas.css`.
+
 ## Testseite
 
-Die Startseite zeigt einen Fader mit Mute-Button für einen Level-Block (Standard:
+Die Seite `/test.php` zeigt einen Fader mit Mute-Button für einen Level-Block (Standard:
 `Pemb_BG_Lvl`, Kanal 1) und ein Meter (Standard: `AudioMeter11`, Kanal 1). Instance Tags
 und Kanäle lassen sich oben ändern und werden im Browser gespeichert. Die TTP-Konsole
 schickt beliebige Befehle, z. B. `Pemb_BG_Lvl get level 1`.

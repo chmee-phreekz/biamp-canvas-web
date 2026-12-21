@@ -8,6 +8,7 @@ COPY docker/apache-tesira.conf /etc/apache2/conf-enabled/tesira.conf
 COPY docker/entrypoint.sh /usr/local/bin/tesira-entrypoint
 COPY bridge/ /var/www/bridge/
 COPY tools/ /var/www/tools/
+COPY web/lib/ /var/www/lib/
 COPY web/public/ /var/www/html/
 
 ENV DATA_DIR=/var/www/data
