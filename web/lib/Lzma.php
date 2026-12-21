@@ -24,7 +24,7 @@ class Lzma
 
     private function fail()
     {
-        throw new RuntimeException('Datei ist beschädigt (LZMA)');
+        throw new RuntimeException(t('Datei ist beschädigt (LZMA)'));
     }
 
     private function bit(array &$p, $i)

@@ -8,10 +8,10 @@
 
     var KIND = { Level: 'level', AudioMeter: 'meter', SourceSelector: 'select', Router: 'matrix', PresetButton: 'preset' };
     var TYPE_NAMES = {
-        Level: 'Pegel (Level)', AudioMeter: 'Meter', SourceSelector: 'Quellwahl', Router: 'Router', PresetButton: 'Presets',
-        'Mixer:standard': 'Standard Mixer', 'Mixer:matrix': 'Matrix Mixer', 'Mixer:auto': 'Gain-Sharing-Mixer',
-        DanteInput: 'Dante-Eingang', DanteOutput: 'Dante-Ausgang', Output: 'Ausgang', Input: 'Eingang',
-        ParleMic: 'Parlé-Mikrofon', Compressor: 'Kompressor', PassFilter: 'Filter'
+        Level: tr('Pegel (Level)'), AudioMeter: 'Meter', SourceSelector: tr('Quellwahl'), Router: 'Router', PresetButton: 'Presets',
+        'Mixer:standard': 'Standard Mixer', 'Mixer:matrix': 'Matrix Mixer', 'Mixer:auto': tr('Gain-Sharing-Mixer'),
+        DanteInput: tr('Dante-Eingang'), DanteOutput: tr('Dante-Ausgang'), Output: tr('Ausgang'), Input: tr('Eingang'),
+        ParleMic: tr('Parlé-Mikrofon'), Compressor: tr('Kompressor'), PassFilter: 'Filter'
     };
     var SUFFIX = /[\s_.\-]*(level|lvl|lev|select|selector|sel|meter|mtr)$/i;
     var GENERIC = /^(standard |matrix |auto )?(level|lvl|fader|mixer|router|select|selector|meter|presets?|preset ?buttons?)[\s\-]*\d*$/i;
@@ -49,7 +49,7 @@
         }
         split(list, 0);
         groups.sort(function (a, b) { return order(a.label, b.label); });
-        if (singles.length) { groups.push({ label: 'Einzelne Namen', single: true, items: singles.map(function (it) { return it.m; }) }); }
+        if (singles.length) { groups.push({ label: tr('Einzelne Namen'), single: true, items: singles.map(function (it) { return it.m; }) }); }
         return groups;
     }
 
@@ -71,11 +71,11 @@
             m.label = m.label || '';
             m.kind = m.type === 'Mixer' ? (m.mixer && m.mixer !== 'auto' ? 'matrix' : null) : (KIND[m.type] || null);
             if (m.kind && !(m.channels || m.sources || m.inputs || m.presets)) { m.kind = null; }
-            m.info = m.kind === 'level' ? (m.stereo ? 'Fader + Mute, Stereo' : m.channels.length + (m.channels.length > 1 ? ' Kanäle' : ' Kanal') + ', Fader + Mute')
-                : m.kind === 'meter' ? m.channels.length + ' Meter'
+            m.info = m.kind === 'level' ? (m.stereo ? tr('Fader + Mute, Stereo') : tr(m.channels.length > 1 ? '{0} Kanäle, Fader + Mute' : '{0} Kanal, Fader + Mute', m.channels.length))
+                : m.kind === 'meter' ? tr('{0} Meter', m.channels.length)
                 : m.kind === 'select' ? m.sources.join(', ')
                 : m.kind === 'matrix' ? m.inputs.length + ' × ' + m.outputs.length
-                : m.kind === 'preset' ? m.presets.map(function (p) { return p.name; }).join(', ') : 'noch kein Bedienfeld';
+                : m.kind === 'preset' ? m.presets.map(function (p) { return p.name; }).join(', ') : tr('noch kein Bedienfeld');
         });
         mods.sort(function (a, b) { return order(a.tag, b.tag); });
         byName(mods).forEach(function (g) {

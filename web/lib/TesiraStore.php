@@ -43,12 +43,12 @@ class TesiraStore
             @mkdir(self::dir(), 0775, true);
         }
         if (!is_writable(self::dir())) {
-            throw new RuntimeException('Datenordner nicht beschreibbar: ' . self::dir());
+            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
         }
         $raw = (string)file_get_contents($tmpPath);
         $data = (new TesiraFile())->parse($raw);   // prüft das Format
         if (!$data['modules']) {
-            throw new RuntimeException('In der Tesira-Datei wurden keine Module gefunden');
+            throw new RuntimeException(t('In der Tesira-Datei wurden keine Module gefunden'));
         }
         $name = self::cleanName($origName);
         self::write(self::path($name), $raw);
@@ -83,7 +83,7 @@ class TesiraStore
         $tmp = $path . '.tmp';
         if (file_put_contents($tmp, $content) === false || !rename($tmp, $path)) {
             @unlink($tmp);
-            throw new RuntimeException('Datei konnte nicht gespeichert werden');
+            throw new RuntimeException(t('Datei konnte nicht gespeichert werden'));
         }
     }
 }

@@ -14,7 +14,7 @@
     }
 
     bindStatus(conn, statusEl);
-    conn.onError(function (msg) { log('Fehler: ' + msg); });
+    conn.onError(function (msg) { log(tr('Fehler') + ': ' + msg.replace(/^[^:]+/, function (s) { return tr(s); })); });
 
     // gespeicherte Einstellungen laden
     var saved = {};
@@ -53,7 +53,7 @@
             var applyRange = function () {
                 if (typeof range.min === 'number' && typeof range.max === 'number') {
                     fader.setRange(range.min, range.max);
-                    log('Bereich ' + cfg.levelTag + ': ' + range.min + ' … ' + range.max + ' dB');
+                    log(tr('Bereich {0}', cfg.levelTag) + ': ' + range.min + ' … ' + range.max + ' dB');
                 }
             };
             conn.get(cfg.levelTag, 'minLevel', cfg.levelIndex, function (ok, v) { if (ok) { range.min = v; applyRange(); } });

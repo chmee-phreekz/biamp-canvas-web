@@ -57,7 +57,7 @@
             self.emitStatus();
             for (var id in self.pending) {
                 if (self.pending.hasOwnProperty(id)) {
-                    self.pending[id](false, null, 'Verbindung zur Brücke getrennt');
+                    self.pending[id](false, null, tr('Verbindung zur Brücke getrennt'));
                 }
             }
             self.pending = {};
@@ -158,7 +158,7 @@
         }
         if (!this.sendJson(obj) && cb) {
             delete this.pending[obj.id];
-            cb(false, null, 'Keine Verbindung zur Brücke');
+            cb(false, null, tr('Keine Verbindung zur Brücke'));
         }
     };
 

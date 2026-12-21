@@ -23,13 +23,13 @@ try {
         if (isset($_FILES['file'])) {
             $e = $_FILES['file']['error'];
             if ($e !== UPLOAD_ERR_OK) {
-                throw new RuntimeException($e === UPLOAD_ERR_INI_SIZE ? 'Die Datei ist zu groß' : 'Keine Datei empfangen');
+                throw new RuntimeException($e === UPLOAD_ERR_INI_SIZE ? t('Die Datei ist zu groß') : t('Keine Datei empfangen'));
             }
             out(['name' => TesiraStore::store($_FILES['file']['tmp_name'], $_FILES['file']['name'])]);
         }
         $in = json_decode((string)file_get_contents('php://input'), true);
         if (!is_array($in) || !isset($in['name'], $in['layout'])) {
-            out(['error' => 'Keine Daten empfangen'], 400);
+            out(['error' => t('Keine Daten empfangen')], 400);
         }
         $res = CanvasStore::saveEditor($in['name'], $in['layout'], isset($in['base']) ? (string)$in['base'] : '');
         if (!empty($in['activate'])) {
@@ -39,13 +39,13 @@ try {
     }
     if (isset($_GET['tesira'])) {
         $data = TesiraStore::load($_GET['tesira']);
-        $data ? out($data) : out(['error' => 'Tesira-Datei nicht gefunden'], 404);
+        $data ? out($data) : out(['error' => t('Tesira-Datei nicht gefunden')], 404);
     }
     if (isset($_GET['layout'])) {
         $name = CanvasStore::cleanName($_GET['layout']);
         $data = CanvasStore::exists($name) ? CanvasStore::load($name) : null;
         if (!CanvasStore::isEditorLayout($data)) {
-            out(['error' => 'Oberfläche nicht gefunden oder nicht aus dem Editor'], 404);
+            out(['error' => t('Oberfläche nicht gefunden oder nicht aus dem Editor')], 404);
         }
         out(['name' => $name, 'rev' => CanvasStore::revision($name), 'layout' => $data]);
     }

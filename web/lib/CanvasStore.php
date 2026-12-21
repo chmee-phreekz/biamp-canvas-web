@@ -12,6 +12,12 @@
  * wird von einem neuen .bcv-Import nicht überschrieben.
  */
 require_once __DIR__ . '/CanvasParser.php';
+foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
+    if (is_file($lib . '/Lang.php')) {
+        require_once $lib . '/Lang.php';
+        break;
+    }
+}
 
 /** Der gespeicherte Stand ist neuer als der bearbeitete. */
 class OutOfDateException extends RuntimeException
@@ -120,13 +126,13 @@ class CanvasStore
     public static function store($tmpPath, $origName)
     {
         if (!self::ensureDir()) {
-            throw new RuntimeException('Datenordner nicht beschreibbar: ' . self::dir());
+            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
         }
         $raw = file_get_contents($tmpPath);
         $parsed = (new CanvasParser())->parse($raw); // prüft das Format
         $name = self::cleanName($origName);
         if (file_put_contents(self::path($name, 'bcv'), $raw) === false) {
-            throw new RuntimeException('Datei konnte nicht gespeichert werden');
+            throw new RuntimeException(t('Datei konnte nicht gespeichert werden'));
         }
         $layout = self::makeLayout($name, $parsed, $raw);
         $kept = false;
@@ -149,7 +155,7 @@ class CanvasStore
     public static function storeLayout($tmpPath, $origName)
     {
         if (!self::ensureDir()) {
-            throw new RuntimeException('Datenordner nicht beschreibbar: ' . self::dir());
+            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
         }
         $data = json_decode((string)file_get_contents($tmpPath), true);
         self::validate($data);
@@ -187,20 +193,20 @@ class CanvasStore
     public static function saveEditor($name, $data, $base)
     {
         if (!self::ensureDir()) {
-            throw new RuntimeException('Datenordner nicht beschreibbar: ' . self::dir());
+            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
         }
         self::validate($data);
         if (!self::isEditorLayout($data)) {
-            throw new RuntimeException('Keine Oberfläche aus dem Editor');
+            throw new RuntimeException(t('Keine Oberfläche aus dem Editor'));
         }
         $name = self::cleanName($name);
         if (self::exists($name) && !self::isEditorLayout(self::readJson(self::path($name)))) {
-            throw new RuntimeException('Der Name „' . $name . '“ gehört schon zu einer Canvas-Datei. Bitte anders benennen.');
+            throw new RuntimeException(t('Der Name „%s“ gehört schon zu einer Canvas-Datei. Bitte anders benennen.', $name));
         }
         if (self::revision($name) !== $base) {
             throw new OutOfDateException($base === ''
-                ? 'Eine Oberfläche „' . $name . '“ gibt es schon.'
-                : 'Die Oberfläche wurde inzwischen an anderer Stelle geändert.');
+                ? t('Eine Oberfläche „%s“ gibt es schon.', $name)
+                : t('Die Oberfläche wurde inzwischen an anderer Stelle geändert.'));
         }
         if ($base !== '') {
             @copy(self::path($name), self::path($name, 'bak'));
@@ -226,7 +232,7 @@ class CanvasStore
             $raw = file_get_contents(self::path($name, 'bcv'));
             $layout = self::makeLayout($name, (new CanvasParser())->parse($raw), $raw);
         } else {
-            throw new RuntimeException('Keine .bcv-Datei vorhanden');
+            throw new RuntimeException(t('Keine .bcv-Datei vorhanden'));
         }
         if (is_file(self::path($name))) {
             @copy(self::path($name), self::path($name, 'bak'));
@@ -241,7 +247,7 @@ class CanvasStore
         $l = self::path($name);
         $b = self::path($name, 'bak');
         if (!is_file($b)) {
-            throw new RuntimeException('Keine Sicherung vorhanden');
+            throw new RuntimeException(t('Keine Sicherung vorhanden'));
         }
         $tmp = $l . '.swap';
         @rename($l, $tmp);
@@ -293,7 +299,7 @@ class CanvasStore
         if (is_file($lp)) {
             $data = self::readJson($lp);
             if (!is_array($data) || !isset($data['views'])) {
-                throw new RuntimeException('Layout-Datei ist kein gültiges JSON: ' . basename($lp)
+                throw new RuntimeException(t('Layout-Datei ist kein gültiges JSON') . ': ' . basename($lp)
                     . (json_last_error() ? ' (' . json_last_error_msg() . ')' : ''));
             }
             // Unbearbeitetes Layout eines älteren Lesers: neu erzeugen
@@ -362,18 +368,18 @@ class CanvasStore
     private static function validate($data)
     {
         if (!is_array($data)) {
-            throw new RuntimeException('Keine gültige JSON-Datei (' . json_last_error_msg() . ')');
+            throw new RuntimeException(t('Keine gültige JSON-Datei') . ' (' . json_last_error_msg() . ')');
         }
         if (!isset($data['width'], $data['height'], $data['views']) || !is_array($data['views'])) {
-            throw new RuntimeException('Layout braucht width, height und views');
+            throw new RuntimeException(t('Layout braucht width, height und views'));
         }
         foreach ($data['views'] as $i => $v) {
             if (!isset($v['id'], $v['name'], $v['objects']) || !is_array($v['objects'])) {
-                throw new RuntimeException('View ' . ($i + 1) . ' braucht id, name und objects');
+                throw new RuntimeException(t('View %d braucht id, name und objects', $i + 1));
             }
             foreach ($v['objects'] as $j => $o) {
                 if (!isset($o['t'], $o['x'], $o['y'], $o['w'], $o['h'])) {
-                    throw new RuntimeException('View "' . $v['name'] . '", Objekt ' . ($j + 1) . ': t, x, y, w, h fehlen');
+                    throw new RuntimeException(t('View „%s“, Objekt %d: t, x, y, w, h fehlen', $v['name'], $j + 1));
                 }
             }
         }
@@ -424,7 +430,7 @@ class CanvasStore
         $tmp = $path . '.tmp';
         if (file_put_contents($tmp, $out) === false || !rename($tmp, $path)) {
             @unlink($tmp);
-            throw new RuntimeException('Layout konnte nicht gespeichert werden');
+            throw new RuntimeException(t('Layout konnte nicht gespeichert werden'));
         }
     }
 }

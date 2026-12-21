@@ -44,7 +44,7 @@ class CanvasParser
     {
         $raw = @file_get_contents($path);
         if ($raw === false) {
-            throw new RuntimeException('Datei nicht lesbar');
+            throw new RuntimeException(t('Datei nicht lesbar'));
         }
         return (new self())->parse($raw);
     }
@@ -52,12 +52,12 @@ class CanvasParser
     public function parse($raw)
     {
         if (strlen($raw) < 6 || ord($raw[0]) !== 0xA1) {
-            throw new RuntimeException('Keine Biamp-Canvas-Datei (.bcv)');
+            throw new RuntimeException(t('Keine Biamp-Canvas-Datei (.bcv)'));
         }
         $size = unpack('V', substr($raw, 1, 4))[1];
         $d = @gzuncompress(substr($raw, 5));
         if ($d === false) {
-            throw new RuntimeException('Datei konnte nicht entpackt werden');
+            throw new RuntimeException(t('Datei konnte nicht entpackt werden'));
         }
         if (strlen($d) !== $size) {
             $this->warnings[] = 'Unerwartete Dateigröße';

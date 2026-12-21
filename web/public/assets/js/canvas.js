@@ -192,7 +192,7 @@
                 timer = setTimeout(function () { removeClass(node, 'is-on'); }, 700);
                 ctx.conn.raw('DEVICE recallPreset ' + preset, function (ok, value, line) {
                     toggleClass(node, 'is-error', !ok);
-                    node.title = ok ? 'Preset ' + preset : 'Preset ' + preset + ': ' + (line || 'nicht ausgeführt');
+                    node.title = ok ? 'Preset ' + preset : 'Preset ' + preset + ': ' + (line || tr('nicht ausgeführt'));
                 });
             });
             return function () { clearTimeout(timer); };
@@ -307,7 +307,7 @@
     builders.matrix = function (o, node, ctx) {
         var mx = o.mx;
         if (!mx || !o.tag) {
-            el('span', 'cv-label', node, 'Matrix ' + (o.tag || '') + ' (nicht lesbar)');
+            el('span', 'cv-label', node, 'Matrix ' + (o.tag || '') + ' (' + tr('nicht lesbar') + ')');
             return null;
         }
         var R = mx.rows.length, C = mx.cols.length, r, c;
