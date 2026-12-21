@@ -11,7 +11,7 @@ foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
 $themeSettings = Settings::load();
 Themes::handleQuery();
 header('Content-Type: text/html; charset=utf-8');
-$v = '?v=5';
+$v = '?v=' . rawurlencode(Version::get());
 ?><!DOCTYPE html>
 <html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>
@@ -26,6 +26,7 @@ $v = '?v=5';
     <nav class="nav">
         <a href="index.php">Bedienung</a>
         <a href="canvas.php">Canvas-Dateien</a>
+        <a href="editor.php">Editor</a>
         <a href="settings.php">Einstellungen</a>
         <a href="test.php" class="current">Test</a>
     </nav>

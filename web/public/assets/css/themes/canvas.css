@@ -42,6 +42,8 @@
     --t-pager-active: #7f7f7f;
     --t-pager-text: #fff;
 }
+/* Hintergrundfarbe der Datei: canvas.js setzt --f-stage-bg an .cv-root, also dort auflösen */
+.cv-root { --t-stage-bg: var(--f-stage-bg, #2f0100); --t-stage-outer: var(--f-stage-bg, #2f0100); }
 
 .cv-static { color: var(--f-text, var(--t-text)); background: var(--f-back, transparent); }
 .cv-group { color: var(--f-text, var(--t-text)); border: 1px solid var(--f-border, var(--t-group-border)); }

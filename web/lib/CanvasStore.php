@@ -13,6 +13,11 @@
  */
 require_once __DIR__ . '/CanvasParser.php';
 
+/** Der gespeicherte Stand ist neuer als der bearbeitete. */
+class OutOfDateException extends RuntimeException
+{
+}
+
 class CanvasStore
 {
     const FORMAT = 'tesira-web-layout';
@@ -45,9 +50,13 @@ class CanvasStore
         $name = basename((string)$name);
         $name = preg_replace('/(\.layout)?(\.new|\.bak)?\.json$/i', '', $name);
         $name = preg_replace('/\.bcv$/i', '', $name);
-        $name = preg_replace('/[^A-Za-z0-9_\-. ]/', '_', $name);
-        $name = trim($name, ". ");
-        return $name === '' ? 'canvas' : substr($name, 0, 80);
+        // Umlaute usw. bleiben erhalten; bei ungültigem UTF-8 nur ASCII
+        $clean = preg_replace('/[^\p{L}\p{M}\p{N}_\-. ]/u', '_', $name);
+        if ($clean === null) {
+            $clean = preg_replace('/[^A-Za-z0-9_\-. ]/', '_', $name);
+        }
+        $clean = trim(preg_replace('/^(.{0,80}).*$/us', '$1', $clean), '. ');
+        return $clean === '' ? 'canvas' : $clean;
     }
 
     public static function path($name, $kind = 'layout')
@@ -83,8 +92,15 @@ class CanvasStore
                 'layout' => is_file($layout),
                 'pending' => is_file(self::path($n, 'new')),
                 'backup' => is_file(self::path($n, 'bak')),
-                'edited' => is_file($layout) ? self::isEdited(self::readJson($layout)) : false,
+                'edited' => false,
+                'editor' => false,
             ];
+            if (is_file($layout)) {
+                $data = self::readJson($layout);
+                $k = count($out) - 1;
+                $out[$k]['edited'] = self::isEdited($data);
+                $out[$k]['editor'] = self::isEditorLayout($data);
+            }
         }
         usort($out, function ($a, $b) {
             return strcasecmp($a['name'], $b['name']);
@@ -149,6 +165,55 @@ class CanvasStore
             self::setActive($name);
         }
         return $name;
+    }
+
+    /** Im Browser-Editor gebaute Oberfläche? (Bedienfelder als "panels" je View) */
+    public static function isEditorLayout($data)
+    {
+        return is_array($data) && !empty($data['editor']);
+    }
+
+    /** Kennung des gespeicherten Standes, damit zwei Fenster sich nicht überschreiben. */
+    public static function revision($name)
+    {
+        $f = self::path($name);
+        return is_file($f) ? sha1_file($f) : '';
+    }
+
+    /**
+     * Speichert eine Oberfläche aus dem Editor; die vorherige Fassung wird gesichert.
+     * $base = Stand, auf dem die Änderung beruht ('' = neu). Liefert den neuen Stand.
+     */
+    public static function saveEditor($name, $data, $base)
+    {
+        if (!self::ensureDir()) {
+            throw new RuntimeException('Datenordner nicht beschreibbar: ' . self::dir());
+        }
+        self::validate($data);
+        if (!self::isEditorLayout($data)) {
+            throw new RuntimeException('Keine Oberfläche aus dem Editor');
+        }
+        $name = self::cleanName($name);
+        if (self::exists($name) && !self::isEditorLayout(self::readJson(self::path($name)))) {
+            throw new RuntimeException('Der Name „' . $name . '“ gehört schon zu einer Canvas-Datei. Bitte anders benennen.');
+        }
+        if (self::revision($name) !== $base) {
+            throw new OutOfDateException($base === ''
+                ? 'Eine Oberfläche „' . $name . '“ gibt es schon.'
+                : 'Die Oberfläche wurde inzwischen an anderer Stelle geändert.');
+        }
+        if ($base !== '') {
+            @copy(self::path($name), self::path($name, 'bak'));
+        }
+        foreach (['checksum', 'name', 'edited', 'source'] as $k) {
+            unset($data[$k]);
+        }
+        $data = ['format' => self::FORMAT, 'version' => self::LAYOUT_VERSION] + $data;
+        self::writeLayout(self::path($name), $data);
+        if (self::getActive() === null) {
+            self::setActive($name);
+        }
+        return ['name' => $name, 'rev' => self::revision($name)];
     }
 
     /** Neuen Import übernehmen bzw. Layout neu aus der .bcv erzeugen; das alte wird gesichert. */

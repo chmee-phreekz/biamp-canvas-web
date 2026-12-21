@@ -91,7 +91,7 @@ foreach ($files as $f) {
         $info[$f['name']] = 'Fehler: ' . $e->getMessage();
     }
 }
-$v = '?v=5';
+$v = '?v=' . rawurlencode(Version::get());
 ?><!DOCTYPE html>
 <html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>
@@ -106,6 +106,7 @@ $v = '?v=5';
     <nav class="nav">
         <a href="index.php">Bedienung</a>
         <a href="canvas.php" class="current">Canvas-Dateien</a>
+        <a href="editor.php">Editor</a>
         <a href="settings.php">Einstellungen</a>
         <a href="test.php">Test</a>
     </nav>
@@ -139,6 +140,7 @@ $v = '?v=5';
 
     <section class="card">
         <h2>Gespeicherte Dateien</h2>
+        <p class="hint">Eine neue Oberfläche aus einer Tesira-Datei (.tmf) baust du im <a href="editor.php">Editor</a>.</p>
         <?php if (!$files): ?>
             <p class="hint">Noch keine Datei hochgeladen.</p>
         <?php else: ?>
@@ -148,8 +150,8 @@ $v = '?v=5';
                 <td><strong><?php echo h($f['name']); ?></strong>
                     <?php if ($f['name'] === $active): ?><span class="badge">aktiv</span><?php endif; ?><br>
                     <span class="hint"><?php echo h($info[$f['name']]); ?> · <?php echo date('d.m.Y H:i', $f['time']); ?>
-                        · <?php echo $f['bcv'] ? '.bcv' : 'ohne .bcv'; ?>
-                        <?php if ($f['edited']): ?> · <strong>Layout bearbeitet</strong><?php endif; ?></span>
+                        · <?php echo $f['editor'] ? 'aus dem Editor' : ($f['bcv'] ? '.bcv' : 'ohne .bcv'); ?>
+                        <?php if ($f['edited'] && !$f['editor']): ?> · <strong>Layout bearbeitet</strong><?php endif; ?></span>
                     <?php if ($f['pending']): ?>
                     <br><span class="notice ok">Neuer Import liegt bereit (dein bearbeitetes Layout ist noch aktiv).</span>
                     <?php endif; ?>
@@ -157,6 +159,9 @@ $v = '?v=5';
                 <td class="actions">
                     <?php if ($f['name'] !== $active): ?>
                     <form method="post"><input type="hidden" name="action" value="activate"><input type="hidden" name="name" value="<?php echo h($f['name']); ?>"><button type="submit">Aktivieren</button></form>
+                    <?php endif; ?>
+                    <?php if ($f['editor']): ?>
+                    <a class="button" href="editor.php?name=<?php echo urlencode($f['name']); ?>">Bearbeiten</a>
                     <?php endif; ?>
                     <a class="button" href="canvas.php?download=<?php echo urlencode($f['name']); ?>">Layout (JSON)</a>
                     <?php if ($f['pending']): ?>

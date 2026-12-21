@@ -309,12 +309,46 @@
     }
 
     /**
+     * Oberfläche aus dem Editor: Karten und Abstände stehen schon fest und bleiben,
+     * wie sie gebaut wurden. Nur im Hochformat/auf dem Handy brechen die Karten um.
+     */
+    function editorLayout(data, opts) {
+        data.optimized = true;
+        if (!opts.flow) { return data; }
+        var baseW = data.width, maxH = 0;
+        data.width = Math.max(640, Math.min(baseW, Math.round(opts.viewWidth / 0.62)));
+        var baseH = Math.max(600, Math.min(4000, Math.round(data.width * opts.aspect)));
+        for (var i = 0; i < data.views.length; i++) {
+            var view = data.views[i], cards = [], j, o;
+            for (j = 0; j < (view.cards || []).length; j++) {
+                var c = view.cards[j];
+                cards.push({ x: c.x, y: c.y, w: c.w, h: c.h, title: c.title, head: c.head, pad: 0, ix: 0,
+                    cx: c.x, cy: c.y + c.head, plain: false, members: [] });
+            }
+            for (j = 0; j < view.objects.length; j++) {
+                o = view.objects[j];
+                if (o.t === 'pager') {
+                    o.rows = Math.ceil(o.pages.length / Math.max(1, Math.floor(data.width / 150)));
+                    o.x = 0; o.y = 0; o.w = data.width; o.h = 50 * o.rows;
+                } else if (cards[o.panel]) { cards[o.panel].members.push(o); }
+            }
+            data.height = view.height = baseH;
+            layoutFlow(view, cards, data, baseH);
+            view.cards = cards.map(cardOut);
+            maxH = Math.max(maxH, data.height);
+        }
+        data.height = maxH;
+        return data;
+    }
+
+    /**
      * opts.aspect (optional): Höhe/Breite des Bildschirms. Die Bühne bekommt dann
      * dieses Seitenverhältnis (Breite bleibt), damit die Seite den Bildschirm füllt.
      */
     function optimize(input, opts) {
         var data = copy(input);
         opts = opts || {};
+        if (data.editor) { return editorLayout(data, opts); }
         var keep = {}, views = [], i, j;
 
         for (i = 0; i < data.views.length; i++) {

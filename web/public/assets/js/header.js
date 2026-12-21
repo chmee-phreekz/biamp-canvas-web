@@ -23,6 +23,7 @@
         var raw = null, app = null, lastAspect = 0, lastWidth = 0;
 
         function optimized() {
+            if (raw && raw.editor) { return true; }   // im Editor gebaut, hat nur diese Ansicht
             if (o.forceOptimize !== null && o.forceOptimize !== undefined) { return o.forceOptimize; }
             return typeof prefs.optimize === 'boolean' ? prefs.optimize : o.optimizeDefault;
         }
@@ -32,7 +33,12 @@
             return m;
         }
         // Füllen: Bühne hat schon das Seitenverhältnis des Fensters, also auf Breite skalieren
-        function appMode() { return mode() === 'fill' ? 'width' : mode(); }
+        function appMode() {
+            if (mode() !== 'fill') { return mode(); }
+            return raw && raw.editor && !flows() ? 'fit' : 'width';   // Editor-Seiten: ganze Seite zeigen
+        }
+        // Hochformat oder schmal: Karten umbrechen statt winzig skalieren
+        function flows() { return aspect() > 0.85 || o.app.clientWidth < 900; }
         function aspect() {
             var r = o.app;
             return r.clientWidth > 0 ? r.clientHeight / r.clientWidth : 0;
@@ -48,9 +54,8 @@
             var opts = {};
             if (mode() === 'fill') {
                 lastAspect = aspect(); lastWidth = o.app.clientWidth; opts.aspect = lastAspect;
-                // Hochformat oder schmal: Karten umbrechen statt winzig skalieren
                 opts.viewWidth = o.app.clientWidth;
-                opts.flow = lastAspect > 0.85 || opts.viewWidth < 900;
+                opts.flow = flows();
             }
             return global.CanvasOptimizer.optimize(raw, opts);
         }
@@ -92,6 +97,7 @@
 
         function sync() {
             chkOpt.checked = optimized();
+            chkOpt.parentNode.style.display = raw && raw.editor ? 'none' : '';
             chkOpt.disabled = o.forceOptimize !== null && o.forceOptimize !== undefined;
             selMode.value = mode();
             selMode.querySelector('option[value=fill]').disabled = !optimized();

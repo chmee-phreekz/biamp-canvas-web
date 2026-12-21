@@ -2,6 +2,22 @@
 
 Versionen nach dem Schema Major.Minor.Patch. Die aktuelle Version steht in `VERSION`.
 
+## 0.9.0 – 2026-12-21
+
+- Editor (`/editor.php`): Tesira-Datei (.tmf) hochladen, alle Module mit Instance Tag
+  erscheinen als Liste (A–Z, nach gleichen Namensanfängen oder nach Art gruppiert) und
+  lassen sich auf Seiten ziehen. Raster 64/128/192 mit Einrasten an Raster und Nachbarn,
+  zwischen Bedienfeldern bleibt immer Abstand. „Alle platzieren“ ordnet eine ganze Gruppe an.
+- Bedienfelder für Level (Fader, Mute, Wert), Quellwahl, Meter, Standard/Matrix Mixer,
+  Router und Presets. „Live bedienen“ probiert die Seite direkt am Gerät aus.
+- Im Hochformat und auf dem Handy brechen die Bedienfelder einer Editor-Seite um.
+- Preset-Taster rufen das Preset am Gerät auf (`DEVICE recallPreset`).
+- Schnelleres Laden: Die Brücke abonniert mehrkanalige Blöcke gebündelt (levels/mutes statt
+  je Kanal), schickt mehrere TTP-Befehle gleichzeitig, hält alle Werte der aktiven
+  Oberfläche (inkl. Kreuzungspunkte) im Voraus aktuell und behält Abos nach einem
+  Seitenwechsel eine Weile, damit Seiten sofort mit Werten erscheinen.
+- Umlaute in Dateinamen bleiben erhalten. Original-Design nutzt die Hintergrundfarbe der Datei.
+
 ## 0.7.4 – 2026-12-21
 
 - Matrix-Mixer: Kreuzungspunkt-Raster auf Standard Mixer, Matrix Mixer und Router werden
