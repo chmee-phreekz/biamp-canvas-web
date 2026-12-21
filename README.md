@@ -250,3 +250,7 @@ JSON über WebSocket, siehe Kopf von `bridge/server.php`.
   TTP kein Sammel-Attribut, sie werden deshalb einmal im Hintergrund einzeln abonniert.
 - **Nachlauf:** Abos, die kein Browser mehr braucht (z. B. Meter nach einem Seitenwechsel),
   bleiben 20 s bestehen, damit der Rückweg sofort Werte hat.
+- **Sicherheitsmodus:** Kommt der Tesira damit nicht zurecht (keine Antwort, Verbindung
+  getrennt), schaltet die Brücke bis zum nächsten Neustart des Containers selbst auf die
+  vorsichtige Abfrage um: ein Befehl nach dem anderen, keine Vorab-Abos. Im Protokoll des
+  Containers steht dann „Sicherheitsmodus“.

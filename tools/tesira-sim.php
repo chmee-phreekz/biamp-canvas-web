@@ -10,6 +10,8 @@
  * DEVICE get version. Unbekannte Blöcke werden automatisch angelegt.
  *   SIM_NO_GROUP=1  levels/mutes ablehnen (-ERR), um die Einzel-Abos zu testen
  *   SIM_LOG=1       jeden empfangenen Befehl ausgeben
+ *   SIM_HANG=text   Befehle, die text enthalten, nie beantworten (Fehlerfall testen)
+ *   SIM_MAXPIPE=n   Verbindung schließen, wenn mehr als n Befehle auf einmal kommen
  */
 
 $listen = isset($argv[1]) ? $argv[1] : '0.0.0.0:2323';
@@ -288,9 +290,21 @@ while (true) {
             // Telnet-Antworten verwerfen
             $data = preg_replace('/\xFF[\xFB-\xFE]./s', '', $data);
             $clients[$id]['buf'] .= $data;
+            $maxPipe = (int)getenv('SIM_MAXPIPE');
+            if ($maxPipe > 0 && substr_count($clients[$id]['buf'], "\n") > $maxPipe) {
+                fclose($s);
+                unset($clients[$id]);
+                echo "Client $id: zu viele Befehle auf einmal, getrennt\n";
+                break;
+            }
             while (($pos = strpos($clients[$id]['buf'], "\n")) !== false) {
                 $line = trim(substr($clients[$id]['buf'], 0, $pos));
                 $clients[$id]['buf'] = substr($clients[$id]['buf'], $pos + 1);
+                $hang = getenv('SIM_HANG');
+                if ($line !== '' && $hang && strpos($line, $hang) !== false) {
+                    fwrite($s, $line . "\r\n");   // nur Echo, keine Antwort
+                    continue;
+                }
                 if ($line !== '') {
                     fwrite($s, handle($id, $line));
                 }
