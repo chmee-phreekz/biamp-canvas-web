@@ -21,7 +21,7 @@ Browser ──WebSocket /ws──> Apache + PHP ──> Tesira-Brücke (PHP-Dien
   gesetzt und in `/var/www/data/settings.json` gespeichert. Die Brücke übernimmt sie nach
   ca. 2 Sekunden, ohne Neustart.
 
-## Installation auf der Synology (Image per URL)
+## Installation auf der Synology (Container Manager → Projekt)
 
 Das Image wird bei jedem Push auf `main` automatisch gebaut (amd64 und arm64):
 
@@ -29,34 +29,58 @@ Das Image wird bei jedem Push auf `main` automatisch gebaut (amd64 und arm64):
 ghcr.io/chmee-phreekz/biamp-canvas-web:latest
 ```
 
-1. **Container Manager** → *Registrierung* → *Einstellungen* → *Hinzufügen*:
-   Name `GHCR`, URL `https://ghcr.io`. Danach unter *Registrierung* nach
-   `chmee-phreekz/biamp-canvas-web` suchen und `latest` herunterladen.
-   (Alternativ: *Image* → *Hinzufügen* → *Von URL hinzufügen* mit
-   `ghcr.io/chmee-phreekz/biamp-canvas-web:latest`.)
-2. *Ausführen*:
-   - Port: lokaler Port z. B. `8080` → Container-Port `80`
-   - Volume: einen Ordner, z. B. `/docker/tesira-web/data`, auf `/var/www/data` mounten
-     (dort liegen die Einstellungen, sie überleben so jedes Update)
-   - Automatischen Neustart aktivieren
-3. Im Browser `http://<synology-ip>:8080/settings.php` öffnen, die IP des Tesira eintragen
-   und speichern. Der Status oben rechts wird grün, sobald die Verbindung steht.
+Am zuverlässigsten lädt man es über ein **Projekt** im Container Manager. Die Suche unter
+*Registrierung* funktioniert mit ghcr.io oft nicht („Registry returned bad results“), ein
+Projekt holt das Image dagegen direkt per Compose.
 
-**Update:** neues `latest` herunterladen, Container *Zurücksetzen*/neu erstellen. Die
-Einstellungen bleiben im Volume erhalten.
+1. Voraussetzung: Das Paket steht auf GitHub auf **Public**
+   (*GitHub → Packages → biamp-canvas-web → Package settings*). Sonst einmal per SSH
+   `docker login ghcr.io` mit einem Token (Recht `read:packages`) ausführen.
+2. **Container Manager → Projekt → Erstellen**
+   - Projektname: z. B. `tesira-web`
+   - Pfad: z. B. `/docker/tesira-web`
+   - Quelle: *docker-compose.yml erstellen* und Folgendes einfügen:
 
-Ist das Paket auf GitHub privat, muss in der Registrierung ein GitHub-Benutzer mit einem
-Token (Recht `read:packages`) hinterlegt werden. Einfacher: das Paket unter
-*GitHub → Packages → biamp-canvas-web → Package settings* auf **Public** stellen.
+   ```yaml
+   services:
+     tesira-web:
+       image: ghcr.io/chmee-phreekz/biamp-canvas-web:latest
+       container_name: tesira-web
+       ports:
+         - "8080:80"
+       volumes:
+         - ./data:/var/www/data
+       restart: unless-stopped
+   ```
+
+   Den Port links (`8080`) kannst du frei wählen. Der Ordner `data` wird im Projektpfad
+   angelegt; dort liegen Einstellungen, Canvas-Dateien und eigene Designs. Sie bleiben bei
+   jedem Update erhalten.
+3. *Weiter* → *Fertig*. Das Projekt lädt das Image und startet den Container.
+4. Im Browser `http://<synology-ip>:8080/settings.php` öffnen:
+   - **Tesira**: IP des Tesira eintragen (Port 23), speichern. Der Status wird nach ca.
+     2 Sekunden grün, sobald die Verbindung steht.
+   - **Design**: Standard-Design für alle Geräte wählen.
+   - **Oberfläche optimieren**: aufgeräumte, größere Darstellung als Standard einschalten.
+5. Unter `http://<synology-ip>:8080/canvas.php` die `.bcv`-Datei aus Biamp Canvas hochladen.
+   Die Bedienoberfläche liegt dann unter `http://<synology-ip>:8080/`.
+
+**Update auf eine neue Version:** Container Manager → *Projekt* → `tesira-web` →
+*Stoppen*, dann *Aktion → Erstellen* (holt das neue `latest`) und wieder *Starten*.
+Einstellungen und Dateien im Ordner `data` bleiben erhalten.
 
 Am Tesira muss **Telnet (TTP)** erlaubt sein (Standard, Port 23).
 
-### Alternativ mit docker compose
+### Alternativ mit docker compose (ohne Synology)
+
+Die `docker-compose.yml` im Repository ist für einen Checkout des Quellcodes gedacht:
 
 ```
 docker compose up -d          # nutzt das fertige Image
 docker compose up -d --build  # baut lokal aus dem Quellcode
 ```
+
+Auf der Synology reicht die YAML aus dem Abschnitt oben.
 
 ## Designs
 
