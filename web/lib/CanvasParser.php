@@ -12,7 +12,7 @@
  */
 class CanvasParser
 {
-    const VERSION = 1;
+    const VERSION = 2;
 
     const MARK = "\x82\x39\x31\x31";
 
@@ -323,9 +323,10 @@ class CanvasParser
             case 'grid':
                 $this->parseGrid($obj, $dspBody);
                 if (!isset($obj['items'])) {
-                    // Raster auf Mixer/Router (Kreuzungspunkte): noch nicht unterstützt
+                    // Raster auf Mixer/Router: Kreuzungspunkte
                     $obj['t'] = 'matrix';
                     unset($obj['attr']);
+                    $this->parseMatrix($obj, $dspBody);
                 } elseif (!isset($obj['attr'])) {
                     $obj['attr'] = 'sourceSelection';
                 }
@@ -439,6 +440,82 @@ class CanvasParser
         $obj['rows'] = $rows;
         $obj['cols'] = $cols;
         $obj['items'] = $items;
+        $obj['col']['on'] = self::color($on);
+        $obj['col']['off'] = self::color($off);
+    }
+
+    /**
+     * Kreuzungspunkt-Raster auf Standard Mixer, Matrix Mixer und Router.
+     * Nach Marke + Blocktyp: int Spalten (Ausgänge), int Zeilen (Eingänge), int ?,
+     * Farbe an, Farbe aus, str Spaltentitel ("Bus"), str Zeilentitel ("CH"),
+     * int Kopfhöhe, int Beschriftungsbreite, int n + n Spaltennamen, int m + m Zeilennamen.
+     * Blocktyp 202 = Standard Mixer, 203 = Matrix Mixer, 701 = Router.
+     */
+    private function parseMatrix(array &$obj, $body)
+    {
+        $p = strpos($body, self::MARK);
+        if ($p === false) {
+            return;
+        }
+        $p += 4;
+        $rd = function ($n) use ($body, &$p) {
+            $s = substr($body, $p, $n);
+            $p += $n;
+            return $s;
+        };
+        $int = function () use ($rd) {
+            $s = $rd(4);
+            return strlen($s) === 4 ? unpack('l', $s)[1] : 0;
+        };
+        $str = function () use ($rd) {
+            $l = ord($rd(1));
+            return $l ? $rd($l) : '';
+        };
+        $block = $int();
+        $cols = $int();
+        $rows = $int();
+        $int();
+        $on = $rd(4);
+        $off = $rd(4);
+        $colTitle = $str();
+        $rowTitle = $str();
+        $head = $int();
+        $labelW = $int();
+        if ($cols < 1 || $cols > 256 || $rows < 1 || $rows > 256 || $int() !== $cols) {
+            return;
+        }
+        $colNames = [];
+        for ($i = 0; $i < $cols; $i++) {
+            $colNames[] = self::text($str());
+        }
+        if ($int() !== $rows) {
+            return;
+        }
+        $rowNames = [];
+        for ($i = 0; $i < $rows; $i++) {
+            $rowNames[] = self::text($str());
+        }
+        $kind = isset($obj['kind']) ? $obj['kind'] : '';
+        if ($block === 701 || stripos($kind, 'Router') !== false) {
+            $mode = 'router';
+            $attr = 'input';
+        } elseif ($block === 203 || stripos($kind, 'Matrix') !== false) {
+            $mode = 'xp';
+            $attr = 'crosspointLevelState';
+        } else {
+            $mode = 'xp';
+            $attr = 'crosspoint';
+        }
+        $obj['attr'] = $attr;
+        $obj['mx'] = [
+            'mode' => $mode,
+            'rowTitle' => self::text($rowTitle),
+            'colTitle' => self::text($colTitle),
+            'rows' => $rowNames,
+            'cols' => $colNames,
+            'head' => $head > 0 && $head < 400 ? $head : 40,
+            'labelW' => $labelW > 0 && $labelW < 600 ? $labelW : 60,
+        ];
         $obj['col']['on'] = self::color($on);
         $obj['col']['off'] = self::color($off);
     }
