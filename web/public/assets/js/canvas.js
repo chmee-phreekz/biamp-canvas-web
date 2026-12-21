@@ -1,0 +1,423 @@
+/*
+ * Darstellung einer Biamp-Canvas-Datei im Browser und Live-Bindung an den Tesira.
+ * ES5, ohne Frameworks. Alle Elemente haben semantische Klassen (cv-*), Farben
+ * kommen aus CSS-Variablen des Themes. Farben aus der Canvas-Datei werden als
+ * --f-* Variablen mitgegeben; ein Theme kann sie nutzen oder ignorieren.
+ */
+(function (global) {
+    'use strict';
+
+    var METER_MIN = -64, METER_MAX = 36;
+
+    function el(tag, cls, parent, text) {
+        var e = document.createElement(tag);
+        if (cls) { e.className = cls; }
+        if (text !== undefined && text !== null) { e.textContent = text; }
+        if (parent) { parent.appendChild(e); }
+        return e;
+    }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function fmt(v, digits) {
+        if (typeof v !== 'number' || isNaN(v)) { return '–'; }
+        return v.toFixed(digits === undefined ? 1 : digits);
+    }
+    function addClass(e, c) { if ((' ' + e.className + ' ').indexOf(' ' + c + ' ') < 0) { e.className += ' ' + c; } }
+    function removeClass(e, c) { e.className = (' ' + e.className + ' ').replace(' ' + c + ' ', ' ').replace(/^\s+|\s+$/g, ''); }
+    function toggleClass(e, c, on) { if (on) { addClass(e, c); } else { removeClass(e, c); } }
+
+    /** Pointer-Ereignisse vereinheitlichen (Maus, Touch). */
+    function onDrag(target, handlers) {
+        function point(ev) {
+            var t = ev.touches && ev.touches.length ? ev.touches[0] : (ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev);
+            return { x: t.clientX, y: t.clientY };
+        }
+        var active = false;
+        function down(ev) {
+            if (ev.button !== undefined && ev.button !== 0 && !ev.touches) { return; }
+            ev.preventDefault();
+            active = true;
+            handlers.start(point(ev));
+            document.addEventListener('mousemove', move);
+            document.addEventListener('mouseup', up);
+            document.addEventListener('touchmove', move, { passive: false });
+            document.addEventListener('touchend', up);
+            document.addEventListener('touchcancel', up);
+        }
+        function move(ev) {
+            if (!active) { return; }
+            ev.preventDefault();
+            handlers.move(point(ev));
+        }
+        function up(ev) {
+            if (!active) { return; }
+            active = false;
+            handlers.end(point(ev));
+            document.removeEventListener('mousemove', move);
+            document.removeEventListener('mouseup', up);
+            document.removeEventListener('touchmove', move);
+            document.removeEventListener('touchend', up);
+            document.removeEventListener('touchcancel', up);
+        }
+        target.addEventListener('mousedown', down);
+        target.addEventListener('touchstart', down, { passive: false });
+        return function () { up({}); };
+    }
+
+    /** Werte gedrosselt senden (max. alle 50 ms, letzter Wert immer). */
+    function Throttle(fn) {
+        this.fn = fn; this.last = 0; this.timer = null; this.value = null;
+    }
+    Throttle.prototype.push = function (v) {
+        var self = this, now = Date.now();
+        this.value = v;
+        if (now - this.last >= 50) { this.flush(); }
+        else if (!this.timer) { this.timer = setTimeout(function () { self.flush(); }, 50 - (now - this.last)); }
+    };
+    Throttle.prototype.flush = function () {
+        if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+        if (this.value === null) { return; }
+        this.last = Date.now();
+        this.fn(this.value);
+        this.value = null;
+    };
+
+    /* ------------------------------------------------------------------ */
+
+    var builders = {};
+
+    function scaleTicks(min, max, approx, steps) {
+        var range = max - min, step = 50;
+        steps = steps || [5, 10, 20, 25, 50];
+        for (var i = 0; i < steps.length; i++) { if (range / steps[i] <= approx) { step = steps[i]; break; } }
+        var ticks = [max];
+        // Fader: an 0 ausgerichtet, Meter (Schritte 9 usw.): am Maximum
+        var start = step % 10 === 0 || step === 5 && steps.length > 4 ? Math.floor(max / step) * step : max - step;
+        for (var v = start; v > min + step * 0.6; v -= step) {
+            if (max - v >= step * 0.8) { ticks.push(v); }
+        }
+        ticks.push(min);
+        return ticks;
+    }
+
+    function addScale(parent, cls, min, max, ticks) {
+        var s = el('div', 'cv-scale ' + cls, parent);
+        for (var i = 0; i < ticks.length; i++) {
+            var t = el('span', 'cv-tick', s, (ticks[i] > 0 ? '+' : '') + ticks[i]);
+            t.style.top = ((max - ticks[i]) / (max - min) * 100) + '%';
+        }
+        return s;
+    }
+
+    /* Fader: relatives Ziehen (kein Springen beim Antippen), Mausrad. */
+    builders.fader = function (o, node, ctx) {
+        var min = typeof o.min === 'number' ? o.min : -100;
+        var max = typeof o.max === 'number' ? o.max : 12;
+        var vertical = o.h >= o.w;
+        addClass(node, vertical ? 'is-vertical' : 'is-horizontal');
+        var body = el('div', 'cv-fader-body', node);
+        var ticks = scaleTicks(min, max, Math.max(3, Math.floor((vertical ? o.h : o.w) / 34)));
+        if (vertical && o.w >= 60) { addScale(body, 'cv-scale-left', min, max, ticks); }
+        var track = el('div', 'cv-fader-track', body);
+        var fill = el('div', 'cv-fader-fill', track);
+        var thumb = el('div', 'cv-fader-thumb', track);
+        if (vertical && o.w >= 60) { addScale(body, 'cv-scale-right', min, max, ticks); }
+        var value = null, dragging = false, startVal = 0, startPt = null;
+        var sender = new Throttle(function (v) { ctx.conn.set(o.tag, o.attr, o.ch, v); });
+
+        function render() {
+            var r = value === null ? 0 : clamp((value - min) / (max - min), 0, 1);
+            if (vertical) { thumb.style.bottom = (r * 100) + '%'; fill.style.height = (r * 100) + '%'; }
+            else { thumb.style.left = (r * 100) + '%'; fill.style.width = (r * 100) + '%'; }
+            node.setAttribute('data-value', fmt(value));
+        }
+        function setLocal(v) {
+            value = Math.round(clamp(v, min, max) * 10) / 10;
+            render();
+            sender.push(value);
+        }
+        var stopDrag = onDrag(node, {
+            start: function (p) { dragging = true; startPt = p; startVal = value === null ? min : value; addClass(node, 'is-active'); },
+            move: function (p) {
+                var rect = track.getBoundingClientRect();
+                var len = vertical ? rect.height : rect.width;
+                var delta = vertical ? (startPt.y - p.y) : (p.x - startPt.x);
+                setLocal(startVal + delta / Math.max(len, 1) * (max - min));
+            },
+            end: function () { dragging = false; removeClass(node, 'is-active'); sender.flush(); }
+        });
+        node.addEventListener('wheel', function (ev) {
+            ev.preventDefault();
+            setLocal((value === null ? min : value) + (ev.deltaY < 0 ? 1 : -1) * (ev.shiftKey ? 0.1 : 1));
+        }, { passive: false });
+        render();
+        var unsub = ctx.bind(o, function (v) {
+            if (!dragging && typeof v === 'number') { value = v; render(); }
+        });
+        return function () { stopDrag(); unsub(); };
+    };
+
+    /* Toggle-Button (z. B. Mute) */
+    builders.toggle = function (o, node, ctx) {
+        node.setAttribute('role', 'button');
+        el('span', 'cv-label', node, o.cap || '');
+        var state = null;
+        function render() {
+            toggleClass(node, 'is-on', state === true);
+            toggleClass(node, 'is-unknown', state === null);
+        }
+        node.addEventListener('click', function () {
+            if (!o.tag) { return; }
+            state = !state;
+            render();
+            ctx.conn.set(o.tag, o.attr, o.ch, state);
+        });
+        render();
+        return ctx.bind(o, function (v) { state = (v === true || v === 'true' || v === 1); render(); });
+    };
+
+    /* Taster ohne Zuordnung */
+    builders.button = function (o, node) {
+        el('span', 'cv-label', node, o.cap || '');
+        addClass(node, 'is-disabled');
+        return null;
+    };
+
+    /* Zahlenfeld: zeigt den Wert, Antippen zum Eingeben */
+    function numberField(o, node, ctx, spin) {
+        var min = typeof o.min === 'number' ? o.min : -100;
+        var max = typeof o.max === 'number' ? o.max : 12;
+        var input = el('input', 'cv-edit-input', node);
+        input.type = 'text';
+        input.setAttribute('inputmode', 'decimal');
+        input.setAttribute('autocomplete', 'off');
+        var value = null, editing = false;
+        function render() { if (!editing) { input.value = fmt(value); } }
+        function commit(v) {
+            if (isNaN(v)) { render(); return; }
+            value = Math.round(clamp(v, min, max) * 10) / 10;
+            render();
+            ctx.conn.set(o.tag, o.attr, o.ch, value);
+        }
+        input.addEventListener('focus', function () { editing = true; input.select(); });
+        input.addEventListener('blur', function () { editing = false; render(); });
+        input.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') { editing = false; commit(parseFloat(input.value.replace(',', '.'))); input.blur(); }
+            else if (ev.key === 'Escape') { editing = false; input.blur(); }
+        });
+        if (spin) {
+            var up = el('button', 'cv-spin cv-spin-up', node, '▲');
+            var down = el('button', 'cv-spin cv-spin-down', node, '▼');
+            up.type = down.type = 'button';
+            up.addEventListener('click', function () { commit((value === null ? min : value) + 1); });
+            down.addEventListener('click', function () { commit((value === null ? min : value) - 1); });
+        }
+        render();
+        return ctx.bind(o, function (v) { if (typeof v === 'number') { value = v; render(); } });
+    }
+    builders.edit = function (o, node, ctx) { return numberField(o, node, ctx, false); };
+    builders.editspin = function (o, node, ctx) { return numberField(o, node, ctx, true); };
+
+    /* Pegelanzeige */
+    builders.meter = function (o, node, ctx) {
+        var vertical = o.h >= o.w;
+        addClass(node, vertical ? 'is-vertical' : 'is-horizontal');
+        var body = el('div', 'cv-meter-body', node);
+        var bar = el('div', 'cv-meter-bar', body);
+        var mask = el('div', 'cv-meter-mask', bar);
+        var peak = el('div', 'cv-meter-peak', bar);
+        if (vertical && o.w >= 36) {
+            addScale(body, 'cv-scale-right', METER_MIN, METER_MAX,
+                scaleTicks(METER_MIN, METER_MAX, Math.max(3, Math.floor(o.h / 14)), [5, 9, 18, 25, 50]));
+        }
+        var label = el('div', 'cv-meter-value', node, '–');
+        var value = null, peakVal = null, peakTime = 0, dirty = false;
+        function render() {
+            var r = value === null ? 0 : clamp((value - METER_MIN) / (METER_MAX - METER_MIN), 0, 1);
+            var p = peakVal === null ? 0 : clamp((peakVal - METER_MIN) / (METER_MAX - METER_MIN), 0, 1);
+            if (vertical) { mask.style.height = ((1 - r) * 100) + '%'; peak.style.bottom = (p * 100) + '%'; }
+            else { mask.style.width = ((1 - r) * 100) + '%'; peak.style.left = (p * 100) + '%'; }
+            label.textContent = fmt(value);
+        }
+        render();
+        ctx.onFrame(function () { if (dirty) { dirty = false; render(); } });
+        return ctx.bind(o, function (v) {
+            if (typeof v !== 'number') { return; }
+            value = v;
+            var now = Date.now();
+            if (peakVal === null || v >= peakVal || now - peakTime > 1500) { peakVal = v; peakTime = now; }
+            dirty = true;
+        }, true);
+    };
+
+    /* Quellauswahl als Raster mit LEDs */
+    builders.grid = function (o, node, ctx) {
+        var items = o.items || [];
+        var rows = o.rows || items.length || 1, cols = o.cols || 1;
+        node.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
+        node.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+        var cells = [], selected = null;
+        for (var i = 0; i < rows * cols; i++) {
+            (function (idx) {
+                var cell = el('div', 'cv-grid-item', node);
+                cell.setAttribute('role', 'button');
+                el('span', 'cv-grid-label', cell, items[idx] !== undefined ? items[idx] : '');
+                el('span', 'cv-led', cell);
+                cell.addEventListener('click', function () {
+                    selected = idx + 1;
+                    render();
+                    ctx.conn.set(o.tag, o.attr, '', selected);
+                });
+                cells.push(cell);
+            })(i);
+        }
+        function render() {
+            for (var k = 0; k < cells.length; k++) { toggleClass(cells[k], 'is-on', selected === k + 1); }
+        }
+        return ctx.bind({ tag: o.tag, attr: o.attr, ch: '' }, function (v) {
+            selected = typeof v === 'number' ? v : parseInt(v, 10);
+            render();
+        });
+    };
+
+    builders.matrix = function (o, node) {
+        el('span', 'cv-label', node, 'Matrix ' + (o.tag || '') + ' (noch nicht unterstützt)');
+        return null;
+    };
+
+    builders.static = function (o, node) {
+        el('span', 'cv-label', node, o.cap || '');
+        return null;
+    };
+    builders.group = builders.static;
+    builders.frame = function () { return null; };
+
+    builders.pager = function (o, node, ctx) {
+        var pages = o.pages || [];
+        for (var i = 0; i < pages.length; i++) {
+            (function (p) {
+                var b = el('button', 'cv-page', node, p.name);
+                b.type = 'button';
+                if (p.id === ctx.viewId) { addClass(b, 'is-active'); }
+                b.addEventListener('click', function () { ctx.showView(p.id); });
+            })(pages[i]);
+        }
+        return null;
+    };
+
+    /* ------------------------------------------------------------------ */
+
+    function CanvasApp(root, data, conn) {
+        this.root = root;
+        this.data = data;
+        this.conn = conn;
+        this.cleanup = [];
+        this.frameFns = [];
+        this.viewId = null;
+        var self = this;
+
+        this.stage = el('div', 'cv-stage', root);
+        this.stage.style.width = data.width + 'px';
+        this.stage.style.height = data.height + 'px';
+        root.style.setProperty('--f-stage-bg', data.background || '');
+
+        function fit() {
+            var s = Math.min(root.clientWidth / data.width, root.clientHeight / data.height);
+            self.stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+        }
+        window.addEventListener('resize', fit);
+        fit();
+
+        var raf = global.requestAnimationFrame || function (f) { return setTimeout(f, 40); };
+        function loop() {
+            for (var i = 0; i < self.frameFns.length; i++) { self.frameFns[i](); }
+            raf(loop);
+        }
+        raf(loop);
+
+        window.addEventListener('hashchange', function () {
+            var id = self.viewFromHash();
+            if (id !== null && id !== self.viewId) { self.showView(id); }
+        });
+        var start = this.viewFromHash();
+        if (start === null || !this.findView(start)) {
+            // erste View mit Inhalt (Main ist oft leer)
+            start = data.views.length ? data.views[0].id : null;
+            for (var i = 0; i < data.views.length; i++) {
+                if (data.views[i].objects.length > 2) { start = data.views[i].id; break; }
+            }
+        }
+        if (start !== null) { this.showView(start); }
+    }
+
+    CanvasApp.prototype.viewFromHash = function () {
+        var m = /view=(\d+)/.exec(location.hash);
+        return m ? parseInt(m[1], 10) : null;
+    };
+
+    CanvasApp.prototype.findView = function (id) {
+        for (var i = 0; i < this.data.views.length; i++) {
+            if (this.data.views[i].id === id) { return this.data.views[i]; }
+        }
+        return null;
+    };
+
+    CanvasApp.prototype.showView = function (id) {
+        var view = this.findView(id);
+        if (!view) { return; }
+        var i;
+        for (i = 0; i < this.cleanup.length; i++) { this.cleanup[i](); }
+        this.cleanup = [];
+        this.frameFns = [];
+        this.stage.innerHTML = '';
+        this.viewId = id;
+        if (location.hash !== '#view=' + id) {
+            if (history.replaceState) { history.replaceState(null, '', '#view=' + id); }
+            else { location.hash = 'view=' + id; }
+        }
+        document.title = view.name + ' – Tesira Web';
+
+        var self = this;
+        var ctx = {
+            conn: this.conn,
+            viewId: id,
+            showView: function (vid) { self.showView(vid); },
+            onFrame: function (fn) { self.frameFns.push(fn); },
+            bind: function (o, fn, meter) {
+                if (!o.tag || !o.attr) { return function () {}; }
+                return self.conn.subscribe(o.tag, o.attr, o.ch === undefined ? '' : o.ch, fn, meter ? undefined : undefined);
+            }
+        };
+
+        var layer = el('div', 'cv-view', this.stage);
+        layer.setAttribute('data-view', view.name);
+        var n = view.objects.length;
+        for (i = 0; i < n; i++) {
+            var o = view.objects[i];
+            var b = builders[o.t];
+            if (!b) { continue; }
+            var node = el('div', 'cv cv-' + o.t, layer);
+            node.style.left = o.x + 'px';
+            node.style.top = o.y + 'px';
+            node.style.width = o.w + 'px';
+            node.style.height = o.h + 'px';
+            node.style.zIndex = n - i; // frühere Objekte liegen oben
+            if (o.font) {
+                node.style.setProperty('--f-size', o.font.s + 'px');
+                if (o.font.b) { addClass(node, 'is-bold'); }
+            }
+            if (o.angle === 270 || o.angle === 90) { addClass(node, 'is-vertical-text'); }
+            if (o.style) { addClass(node, 'is-style-' + o.style); }
+            if (o.col) {
+                for (var k in o.col) {
+                    if (o.col.hasOwnProperty(k) && o.col[k]) { node.style.setProperty('--f-' + k, o.col[k]); }
+                }
+            }
+            if (o.tag) { node.setAttribute('data-tag', o.tag + (o.ch ? ' ' + o.ch : '')); }
+            node.title = o.tag ? o.tag + (o.attr ? ' ' + o.attr : '') + (o.ch ? ' ' + o.ch : '') : '';
+            var c = b(o, node, ctx);
+            if (typeof c === 'function') { this.cleanup.push(c); }
+        }
+    };
+
+    global.CanvasApp = CanvasApp;
+})(window);

@@ -44,8 +44,10 @@ $v = '?v=2';
 <header class="topbar">
     <h1>Tesira Web</h1>
     <nav class="nav">
-        <a href="index.php">Testseite</a>
+        <a href="index.php">Bedienung</a>
+        <a href="canvas.php">Canvas-Dateien</a>
         <a href="settings.php" class="current">Einstellungen</a>
+        <a href="test.php">Test</a>
     </nav>
     <div id="status" class="status off">Keine Verbindung</div>
 </header>
