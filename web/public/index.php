@@ -3,6 +3,7 @@
 foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
     if (is_file($lib . '/Settings.php')) {
         require_once $lib . '/Settings.php';
+        require_once $lib . '/Version.php';
         require_once $lib . '/Themes.php';
         break;
     }
@@ -41,6 +42,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 <header class="cv-header" id="header">
     <span id="status" class="cv-status off" title="Verbindung">●</span>
     <strong class="cv-h-title" title="Aktive Canvas-Datei"><?php echo $h($activeFile !== '' ? $activeFile : 'Tesira Web'); ?></strong>
+    <span class="cv-h-version" title="Tesira Web"><?php echo $h(Version::label()); ?></span>
     <label class="cv-h-item"><span>Seite</span><select id="hView" aria-label="Seite"></select></label>
     <label class="cv-h-item cv-h-check" title="Aufgeräumte Ansicht mit größeren Bedienelementen">
         <input type="checkbox" id="hOptimize"><span>Optimiert</span></label>

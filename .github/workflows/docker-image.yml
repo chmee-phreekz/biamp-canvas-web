@@ -1,6 +1,9 @@
-# Baut das Docker-Image und legt es in der GitHub Container Registry ab:
-#   ghcr.io/chmee-phreekz/biamp-canvas-web:latest  (Stand von main)
-#   ghcr.io/chmee-phreekz/biamp-canvas-web:v1.2.3  (bei Git-Tag v1.2.3)
+# Baut das Docker-Image und legt es in der GitHub Container Registry ab.
+# Die Version steht in der Datei VERSION. Bei jedem Push auf main entstehen:
+#   ghcr.io/chmee-phreekz/biamp-canvas-web:latest   (neuester Stand)
+#   ghcr.io/chmee-phreekz/biamp-canvas-web:0.7.3    (genau diese Version)
+#   ghcr.io/chmee-phreekz/biamp-canvas-web:0.7      (neueste 0.7.x)
+# und der Git-Tag v0.7.3, falls es ihn noch nicht gibt.
 name: Docker-Image
 
 on:
@@ -12,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # Git-Tag v<VERSION> anlegen
   packages: write
 
 jobs:
@@ -20,6 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Version lesen
+        id: ver
+        run: |
+          v="$(tr -d ' \r\n' < VERSION)"
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "VERSION ungültig: $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "minor=${v%.*}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -39,9 +50,12 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=${{ steps.ver.outputs.version }},enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=${{ steps.ver.outputs.minor }},enable=${{ github.ref == 'refs/heads/main' }}
             type=ref,event=branch
-            type=semver,pattern=v{{version}}
             type=sha,format=short
+          labels: |
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
 
       - name: Bauen (und bei main/Tags hochladen)
         uses: docker/build-push-action@v6
@@ -53,3 +67,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Git-Tag v${{ steps.ver.outputs.version }} anlegen
+        if: github.ref == 'refs/heads/main'
+        run: |
+          tag="v${{ steps.ver.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag gibt es schon"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi

@@ -24,6 +24,7 @@
 require __DIR__ . '/src/TesiraClient.php';
 require __DIR__ . '/src/WebSocketServer.php';
 require __DIR__ . '/src/Settings.php';
+require __DIR__ . '/src/Version.php';
 
 error_reporting(E_ALL);
 set_time_limit(0);
@@ -41,7 +42,7 @@ $allowRaw = $settings['allowRaw'];
 
 $tesira = new TesiraClient($settings['tesiraHost'], $settings['tesiraPort']);
 $ws = new WebSocketServer($listen);
-logmsg("WebSocket lauscht auf $listen, Tesira: "
+logmsg("Tesira Web " . Version::label() . ", WebSocket lauscht auf $listen, Tesira: "
     . ($tesira->isConfigured() ? $tesira->getHost() : 'noch nicht eingestellt (settings.php)'));
 
 function statusMessage($tesira)
