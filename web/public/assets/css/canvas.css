@@ -109,7 +109,7 @@ button.cv-menu { border: 0; cursor: pointer; font: inherit; }
 .cv-fader.is-active .cv-fader-bubble { display: block; }
 
 /* Optimierte Ansicht (Einstellungen > Oberfläche optimieren): größere Touch-Flächen */
-.cv-root.is-optimized { --t-thumb-w: 44px; --t-thumb-h: 24px; --t-led-size: 40px; }
+.cv-root.is-optimized { --t-thumb-w: 48px; --t-thumb-h: 26px; --t-led-size: 12px; }
 .cv-root.is-optimized .cv-fader-thumb { border-radius: 4px; }
 .cv-root.is-optimized .cv-scale { font-size: 11px; width: 28px; }
 .cv-root.is-optimized .cv-meter .cv-scale { font-size: 9px; }
@@ -119,7 +119,97 @@ button.cv-menu { border: 0; cursor: pointer; font: inherit; }
 .cv-root.is-optimized .cv-spin { width: 30px; font-size: 12px; }
 .cv-root.is-optimized .cv-editspin .cv-edit-input { margin-right: 30px; }
 
+
 .cv-root.is-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+/* ------------------------------------------------------------------------
+ * Optimierte Ansicht: Redesign der Canvas-Elemente.
+ * Zusammengehörige Elemente (Kanalzug, Gruppe) liegen auf Karten (.cv-card),
+ * die Elemente darauf (.in-card) verlieren ihre eigenen Kästen. Farben und
+ * Schriften kommen aus den Design-Variablen (tokens.css), mit neutralen
+ * Werten für Designs, die sie nicht setzen (z. B. Original).
+ * ---------------------------------------------------------------------- */
+.cv-card { position: absolute; pointer-events: none;
+    background: var(--cv-card-bg, var(--card-bg, rgba(18, 18, 22, .78)));
+    border: var(--cv-card-border, var(--card-border, 1px solid rgba(255, 255, 255, .09)));
+    border-radius: var(--cv-card-radius, calc(var(--radius-lg, 6px) * 2));
+    box-shadow: var(--cv-card-shadow, 0 8px 24px rgba(0, 0, 0, .35)); }
+.cv-card-title { display: flex; align-items: center; padding: 0 16px; overflow: hidden; white-space: nowrap;
+    font-family: var(--font-display, inherit); font-size: 13px; font-weight: 600; letter-spacing: .08em; text-overflow: ellipsis;
+    text-transform: uppercase; color: var(--heading-color, var(--muted, #aab0bb));
+    border-bottom: 1px solid var(--edge, rgba(255, 255, 255, .08)); }
+
+.cv-root.is-optimized .cv { font-family: var(--font, inherit); }
+.cv-root.is-optimized .cv.in-card.cv-fader,
+.cv-root.is-optimized .cv.in-card.cv-meter,
+.cv-root.is-optimized .cv.in-card.cv-grid,
+.cv-root.is-optimized .cv.in-card.cv-static,
+.cv-root.is-optimized .cv.in-card.cv-group { background: transparent; border-color: transparent; box-shadow: none; }
+
+/* Beschriftung (Kanalname) */
+.cv-root.is-optimized .cv.in-card.cv-static, .cv-root.is-optimized .cv.in-card.cv-group { color: var(--fg, #e8e8e8); font-weight: 600; letter-spacing: .03em; }
+
+/* Fader: breite Spur mit Pegel-Füllung, Knopf als Griff */
+.cv-root.is-optimized .cv-fader-body { padding: 14px 4px; }
+.cv-root.is-optimized .cv-fader-track { width: 8px; border-radius: 4px; margin: 0 10px;
+    background: var(--fader-track-bg, rgba(0, 0, 0, .45)); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5); }
+.cv-root.is-optimized .cv-fader.is-horizontal .cv-fader-track { height: 8px; width: 100%; }
+.cv-root.is-optimized .cv-fader-fill { border-radius: 4px;
+    background: linear-gradient(to top, color-mix(in srgb, var(--accent, #00c8c8) 55%, transparent), var(--accent, #00c8c8)); }
+.cv-root.is-optimized .cv-fader-thumb { --t-thumb-w: 48px; --t-thumb-h: 26px; border-radius: 8px;
+    background: linear-gradient(transparent 46%, var(--accent, #00c8c8) 46%, var(--accent, #00c8c8) 54%, transparent 54%),
+        var(--fader-knob-bg, linear-gradient(#f4f5f7, #b9bec6));
+    border: 1px solid rgba(0, 0, 0, .55); box-shadow: 0 3px 8px rgba(0, 0, 0, .45); }
+.cv-root.is-optimized .cv-fader.is-active .cv-fader-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #00c8c8) 45%, transparent), 0 3px 8px rgba(0, 0, 0, .45); }
+.cv-root.is-optimized .cv-fader .cv-scale { color: var(--muted, #9aa0a8); font-size: 11px; width: 30px; }
+.cv-root.is-optimized .cv-fader-bubble { font-size: 15px; font-weight: 600; padding: 4px 9px; border-radius: 6px; }
+
+/* Taster: flach, deutlich; Mute an = Warnfarbe, sonst Akzent */
+.cv-root.is-optimized .cv-toggle, .cv-root.is-optimized .cv-button {
+    border-radius: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    background: var(--btn-bg, #3a3f47); color: var(--btn-fg, #f0f0f0);
+    border: 1px solid var(--btn-edge, rgba(255, 255, 255, .1)); box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
+    transition: background .12s, box-shadow .12s; }
+.cv-root.is-optimized .cv.in-card.cv-toggle, .cv-root.is-optimized .cv.in-card.cv-button { margin: 4px; width: auto; height: auto; }
+.cv-root.is-optimized .cv-toggle.is-on { background: var(--accent, #00c8c8); color: var(--on-accent, #fff); border-color: transparent;
+    box-shadow: 0 0 14px color-mix(in srgb, var(--accent, #00c8c8) 55%, transparent); }
+.cv-root.is-optimized .cv-toggle.is-mute.is-on { background: var(--toggle-on-bg, var(--danger, #e5484d)); color: var(--toggle-on-fg, #fff);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--toggle-on-bg, var(--danger, #e5484d)) 60%, transparent); }
+.cv-root.is-optimized .cv-toggle:active { transform: translateY(1px); box-shadow: none; }
+
+/* Zahlenfelder als Wert-Chip */
+.cv-root.is-optimized .cv-edit, .cv-root.is-optimized .cv-editspin {
+    border-radius: 8px; background: var(--input-bg, rgba(0, 0, 0, .45)); color: var(--input-fg, #fff);
+    border: 1px solid var(--edge, rgba(255, 255, 255, .08)); }
+.cv-root.is-optimized .cv.in-card.cv-edit, .cv-root.is-optimized .cv.in-card.cv-editspin { margin: 4px; width: auto; height: auto; }
+.cv-root.is-optimized .cv-edit-input { font-family: var(--value-font, inherit); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cv-root.is-optimized .cv-spin { border-radius: 0 8px 0 0; background: transparent; color: var(--muted, #aaa); }
+.cv-root.is-optimized .cv-spin-down { border-radius: 0 0 8px 0; }
+
+/* Meter: schlanker Balken, runde Enden, Wert darunter */
+.cv-root.is-optimized .cv-meter-body { justify-content: center; }
+.cv-root.is-optimized .cv-meter-bar { max-width: 16px; border-radius: 4px; border: 0; }
+.cv-root.is-optimized .cv-meter.is-horizontal .cv-meter-bar { max-width: none; max-height: 16px; }
+.cv-root.is-optimized .cv-meter-mask { opacity: .88; }
+.cv-root.is-optimized .cv-meter .cv-scale { color: var(--muted, #9aa0a8); }
+.cv-root.is-optimized .cv-meter-value { background: transparent; color: var(--muted, #c8c8c8);
+    font-variant-numeric: tabular-nums; font-size: 11px; }
+
+/* Quellauswahl als Liste von Schaltflächen */
+.cv-root.is-optimized .cv.in-card.cv-grid { gap: 6px; padding: 4px; }
+.cv-root.is-optimized .cv-grid-item { border: 1px solid var(--edge, rgba(255, 255, 255, .1)); border-radius: 8px;
+    background: var(--btn-bg, rgba(255, 255, 255, .06)); color: var(--btn-fg, #eee); padding: 0 10px; font-weight: 600; }
+.cv-root.is-optimized .cv-grid-item:last-child { border-bottom: 1px solid var(--edge, rgba(255, 255, 255, .1)); }
+.cv-root.is-optimized .cv-grid-item.is-on { background: var(--accent, #00c8c8); color: var(--on-accent, #fff); border-color: transparent; }
+.cv-root.is-optimized .cv-grid-item.is-on .cv-grid-label { color: inherit; }
+.cv-root.is-optimized .cv-led { --t-led-size: 12px; width: 12px; height: 12px; border: 0; box-shadow: none;
+    background: rgba(0, 0, 0, .4); }
+.cv-root.is-optimized .cv-grid-item.is-on .cv-led { background: var(--on-accent, #fff); box-shadow: 0 0 8px var(--on-accent, #fff); }
+
+/* Seitenwahl: Reiter, bei Bedarf mehrzeilig */
+.cv-pager.is-wrap { flex-wrap: wrap; }
+.cv-pager.is-wrap .cv-page { flex: 1 0 150px; height: calc(100% / var(--rows, 1)); }
+.cv-root.is-optimized .cv-page.is-active { box-shadow: inset 0 -4px 0 var(--accent, #00c8c8); }
 
 /* Kopfzeile (Seite, Optimiert, Größe, Design, Vollbild). Farben aus dem Design. */
 .cv-header { position: fixed; left: 0; right: 0; top: 0; z-index: 10001; display: none; flex-wrap: wrap;

@@ -190,5 +190,9 @@ button:active { background: var(--btn-bg-active); }
 .files tr.active td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .files .actions { text-align: right; white-space: nowrap; }
 .files .actions form { display: inline-block; margin-left: 6px; }
+.files .actions a.button { display: inline-block; margin-left: 6px; padding: 6px 12px; border-radius: var(--radius); text-decoration: none;
+    background: var(--btn-bg); color: var(--btn-fg); border: var(--border-w) solid var(--btn-edge); font-size: 14px; }
+.files .actions { white-space: normal; }
+.files .actions form, .files .actions a.button { margin-top: 4px; }
 .badge { font-size: 11px; background: var(--accent); color: var(--on-accent); padding: 2px 8px; border-radius: 10px; margin-left: 6px; }
 button.danger { background: var(--err); color: var(--on-status); border-color: var(--err); }

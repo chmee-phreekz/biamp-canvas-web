@@ -10,7 +10,7 @@ foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
 $themeSettings = Settings::load();
 Themes::handleQuery();
 header('Content-Type: text/html; charset=utf-8');
-$v = '?v=4';
+$v = '?v=5';
 ?><!DOCTYPE html>
 <html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>

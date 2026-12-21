@@ -20,17 +20,19 @@
         var prefs = load();
         var body = document.body, header = $('header');
         var selView = $('hView'), chkOpt = $('hOptimize'), selMode = $('hMode');
-        var raw = null, app = null, lastAspect = 0;
+        var raw = null, app = null, lastAspect = 0, lastWidth = 0;
 
         function optimized() {
             if (o.forceOptimize !== null && o.forceOptimize !== undefined) { return o.forceOptimize; }
             return typeof prefs.optimize === 'boolean' ? prefs.optimize : o.optimizeDefault;
         }
         function mode() {
-            var m = prefs.mode || 'fit';
+            var m = prefs.mode || (optimized() ? 'fill' : 'fit');
             if (m === 'fill' && !optimized()) { m = 'fit'; }   // Füllen braucht die optimierte Ansicht
             return m;
         }
+        // Füllen: Bühne hat schon das Seitenverhältnis des Fensters, also auf Breite skalieren
+        function appMode() { return mode() === 'fill' ? 'width' : mode(); }
         function aspect() {
             var r = o.app;
             return r.clientWidth > 0 ? r.clientHeight / r.clientWidth : 0;
@@ -44,7 +46,12 @@
         function build() {
             if (!global.CanvasOptimizer || !optimized()) { return raw; }
             var opts = {};
-            if (mode() === 'fill') { lastAspect = aspect(); opts.aspect = lastAspect; }
+            if (mode() === 'fill') {
+                lastAspect = aspect(); lastWidth = o.app.clientWidth; opts.aspect = lastAspect;
+                // Hochformat oder schmal: Karten umbrechen statt winzig skalieren
+                opts.viewWidth = o.app.clientWidth;
+                opts.flow = lastAspect > 0.85 || opts.viewWidth < 900;
+            }
             return global.CanvasOptimizer.optimize(raw, opts);
         }
 
@@ -53,12 +60,12 @@
             var data = build();
             if (!app) {
                 app = global.canvasApp = new global.CanvasApp(o.app, data, o.conn, {
-                    mode: mode(),
+                    mode: appMode(),
                     onView: function (v) { selView.value = String(v.id); },
                     onResize: resized
                 });
             } else {
-                app.opts.mode = mode();
+                app.opts.mode = appMode();
                 app.setData(data);
             }
             fillViews(data);
@@ -68,7 +75,7 @@
         function resized() {
             headerHeight();
             // Im Füll-Modus hängt das Layout vom Seitenverhältnis ab
-            if (app && mode() === 'fill' && Math.abs(aspect() - lastAspect) > 0.02) { rebuild(); }
+            if (app && mode() === 'fill' && (Math.abs(aspect() - lastAspect) > 0.02 || o.app.clientWidth !== lastWidth)) { rebuild(); }
             else if (app) { app.fit(); }
         }
 
@@ -99,7 +106,7 @@
         selMode.addEventListener('change', function () {
             prefs.mode = selMode.value; save(prefs);
             if (selMode.value === 'fill' || lastAspect) { lastAspect = 0; rebuild(); }
-            else if (app) { app.setMode(mode()); sync(); }
+            else if (app) { app.setMode(appMode()); sync(); }
         });
 
         // Vollbild (nicht jedes Gerät kann das, z. B. iPhone-Safari)
@@ -118,6 +125,13 @@
 
         headerHeight();
         sync();
+        // Kopfzeile kann umbrechen (schmale Geräte, Schriften laden nach)
+        if (global.ResizeObserver) {
+            var lastH = header.offsetHeight;
+            new global.ResizeObserver(function () {
+                if (header.offsetHeight !== lastH) { lastH = header.offsetHeight; resized(); }
+            }).observe(header);
+        }
 
         return {
             start: function (data) { raw = data; rebuild(); }
