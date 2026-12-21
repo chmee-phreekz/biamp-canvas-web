@@ -73,6 +73,14 @@ $noGroup = [];    // "tag|attr" => true, wenn das Sammel-Attribut nicht geht
 const WARM = 0;   // Pseudo-Client für das Vorab-Abonnieren
 const LINGER = 20;   // s; Werte der aktiven Oberfläche hält WARM ohnehin dauerhaft
 const GROUP_ATTRS = ['level' => 'levels', 'mute' => 'mutes'];
+/**
+ * Sicherheitsmodus: Kommt der Tesira mit der schnellen Abfrage nicht mit (keine Antwort oder
+ * er trennt die Verbindung), schaltet die Brücke bis zum Neustart auf die vorsichtige Art um:
+ * ein Befehl nach dem anderen, keine Vorab-Abos. Bleibt danach ein Befehl ohne Antwort,
+ * wird genau dieser Befehl nicht mehr gesendet ($badCmds), statt die Verbindung immer neu aufzubauen.
+ */
+$safe = false;
+$badCmds = [];    // Befehl => true
 
 function makeKey($tag, $attr, $index)
 {
@@ -155,15 +163,23 @@ $fanOut = function ($upKey, $value) use (&$ups, $deliver) {
 $startSubscription = null;
 $attach = null;
 
-$startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, $tesira, $ws, $fanOut, &$attach) {
+function subscribeCmd($u)
+{
+    return ttpTag($u['tag']) . ' subscribe ' . $u['attr']
+        . ($u['index'] !== '' ? ' ' . $u['index'] : '')
+        . ' ' . $u['token'] . ' ' . $u['rate'];
+}
+
+$startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds, $tesira, $ws, $fanOut, &$attach) {
     if (!isset($ups[$upKey])) {
         return;
     }
     $u = $ups[$upKey];
+    $cmd = subscribeCmd($u);
+    if (isset($badCmds[$cmd])) {
+        return;   // hat den Tesira schon einmal hängen lassen
+    }
     $ups[$upKey]['active'] = true;
-    $cmd = ttpTag($u['tag']) . ' subscribe ' . $u['attr']
-        . ($u['index'] !== '' ? ' ' . $u['index'] : '')
-        . ' ' . $u['token'] . ' ' . $u['rate'];
     $tesira->send($cmd, function ($ok, $value, $line) use ($upKey, &$ups, &$subs, &$noGroup, $tesira, $ws, $fanOut, &$attach) {
         if (!isset($ups[$upKey])) {
             return;
@@ -173,6 +189,9 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, $tesira, $
         }
         $u = $ups[$upKey];
         $ups[$upKey]['active'] = false;
+        if (strncmp((string)$line, '-', 1) !== 0) {
+            return;   // keine Antwort des Tesira, sondern Verbindungsabbruch: beim Wiederverbinden neu
+        }
         if ($u['group']) {
             // Sammel-Attribut unbekannt: Kanäle einzeln abonnieren
             $single = array_search($u['attr'], GROUP_ATTRS, true);
@@ -295,16 +314,58 @@ $tesira->onLog = function ($m) {
     logmsg('[tesira] ' . $m);
 };
 
-$tesira->onStatus = function ($connected) use ($ws, $tesira, &$ups, &$startSubscription) {
+$tesira->onStatus = function ($connected) use ($ws, $tesira, &$ups, &$subs, &$tokens, &$startSubscription) {
     $ws->broadcast(statusMessage($tesira));
     if ($connected) {
-        // nach (Wieder-)Verbindung alle Subscriptions neu anmelden
+        // nach (Wieder-)Verbindung die gebrauchten Subscriptions neu anmelden;
+        // nicht mehr gebrauchte (Nachlauf) fallen weg
         foreach (array_keys($ups) as $upKey) {
+            $u = $ups[$upKey];
+            if ($u['idleSince'] !== null) {
+                foreach (array_keys($u['downs']) as $k) {
+                    if (isset($subs[$k]) && empty($subs[$k]['clients'])) {
+                        unset($subs[$k]);
+                    }
+                }
+                unset($tokens[$u['token']], $ups[$upKey]);
+                continue;
+            }
             $startSubscription($upKey);
         }
     } else {
         foreach (array_keys($ups) as $upKey) {
             $ups[$upKey]['active'] = false;
+        }
+    }
+};
+
+$tesira->onTrouble = function ($reason, $cmd) use (&$safe, &$badCmds, &$ups, &$subs, $ws, $tesira, &$warmSet, &$warmSig, $removeClientFromSub) {
+    if (!$safe) {
+        $safe = true;
+        $tesira->maxInFlight = 1;
+        foreach (array_keys($warmSet) as $key) {
+            $removeClientFromSub(WARM, $key);
+        }
+        $warmSet = [];
+        $warmSig = 'aus';
+        logmsg('Sicherheitsmodus: Tesira kommt nicht mit (' . $reason . '). Ab jetzt ein Befehl nach dem anderen, keine Vorab-Abos.');
+        return;
+    }
+    if ($reason === 'timeout' && $cmd !== null && strpos($cmd, ' subscribe ') !== false) {
+        $badCmds[$cmd] = true;
+        logmsg('Befehl wird nicht mehr gesendet (keine Antwort vom Tesira): ' . $cmd);
+        foreach ($ups as $upKey => $u) {
+            if (subscribeCmd($u) !== $cmd) {
+                continue;
+            }
+            $msg = json_encode(['type' => 'error', 'key' => $upKey, 'message' => "Keine Antwort vom Tesira: $cmd"]);
+            foreach (array_keys($u['downs']) as $key) {
+                foreach (array_keys(isset($subs[$key]) ? $subs[$key]['clients'] : []) as $cid) {
+                    if ($cid !== WARM) {
+                        $ws->send($cid, $msg);
+                    }
+                }
+            }
         }
     }
 };
@@ -377,7 +438,10 @@ function warmKeys()
 
 $warmSig = null;
 $warmSet = [];
-$refreshWarm = function () use (&$warmSig, &$warmSet, $addClient, $removeClientFromSub, &$meterRate) {
+$refreshWarm = function () use (&$warmSig, &$warmSet, &$safe, $addClient, $removeClientFromSub, &$meterRate) {
+    if ($safe) {
+        return;
+    }
     list($keys, $sig) = warmKeys();
     if ($sig === $warmSig) {
         return;

@@ -27,6 +27,7 @@ class TesiraClient
     private $connectStartedAt = 0;
     private $lastActivity = 0;
     private $readyAt = 0;
+    private $lastReplyAt = 0;
 
     public $commandTimeout = 5.0;
     public $reconnectDelay = 3.0;
@@ -40,6 +41,11 @@ class TesiraClient
     public $onPublish = null;
     /** @var callable|null function(string $msg) */
     public $onLog = null;
+    /**
+     * Meldet, bevor die Brücke wegen eines Problems trennt.
+     * @var callable|null function(string $reason, string|null $cmd)  reason: timeout|closed
+     */
+    public $onTrouble = null;
 
     public function __construct($host, $port = 23)
     {
@@ -123,8 +129,14 @@ class TesiraClient
         if ($this->stream && !$this->connecting && !$this->ready && $now - $this->connectStartedAt > 3) {
             $this->markReady();
         }
-        if ($this->inFlight && $now - $this->inFlight[0][2] > $this->commandTimeout) {
-            $this->log('Keine Antwort auf: ' . $this->inFlight[0][0]);
+        // Zeitüberschreitung erst, wenn seit dem Senden UND seit der letzten Antwort nichts kam
+        // (ein beschäftigter Tesira arbeitet eine lange Schlange langsam, aber stetig ab)
+        if ($this->inFlight && $now - max($this->inFlight[0][2], $this->lastReplyAt) > $this->commandTimeout) {
+            $cmd = $this->inFlight[0][0];
+            $this->log('Keine Antwort auf: ' . $cmd . ' (' . count($this->inFlight) . ' offen)');
+            if ($this->onTrouble) {
+                call_user_func($this->onTrouble, 'timeout', $cmd);
+            }
             $this->disconnect();
             return;
         }
@@ -158,6 +170,9 @@ class TesiraClient
         if ($data === '' || $data === false) {
             if (feof($this->stream)) {
                 $this->log('Verbindung vom Tesira geschlossen');
+                if ($this->ready && $this->onTrouble) {
+                    call_user_func($this->onTrouble, 'closed', null);
+                }
                 $this->disconnect();
             }
             return;
@@ -289,6 +304,7 @@ class TesiraClient
         if (strncmp($trim, '+OK', 3) === 0 || strncmp($trim, '-ERR', 4) === 0
             || strncmp($trim, '-CANNOT', 7) === 0 || strncmp($trim, '-GENERAL', 8) === 0) {
             $ok = ($first === '+');
+            $this->lastReplyAt = microtime(true);
             $cur = array_shift($this->inFlight);
             if ($cur && $cur[1]) {
                 $value = $ok ? self::parseValue($trim) : null;

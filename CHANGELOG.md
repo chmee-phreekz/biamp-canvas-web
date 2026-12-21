@@ -2,6 +2,17 @@
 
 Versionen nach dem Schema Major.Minor.Patch. Die aktuelle Version steht in `VERSION`.
 
+## 0.9.1 – 2026-12-21
+
+- Sicherheitsmodus für die Tesira-Verbindung: Antwortet der Tesira nicht mehr oder trennt er
+  die Verbindung, schaltet die Brücke bis zum Neustart auf einen Befehl nach dem anderen und
+  ohne Vorab-Abos um. Bleibt danach ein einzelnes Abo ohne Antwort, wird nur dieses ausgelassen,
+  statt die Verbindung immer wieder neu aufzubauen. Steht im Protokoll als „Sicherheitsmodus“.
+- Ein Verbindungsabbruch gilt nicht mehr fälschlich als „Sammel-Abo nicht unterstützt“.
+- Zeitüberschreitung erst, wenn der Tesira 5 s lang gar nicht antwortet (ein beschäftigtes
+  Gerät, das eine lange Schlange abarbeitet, wird nicht mehr getrennt).
+- Nach dem Wiederverbinden werden nur noch gebrauchte Abos neu angemeldet.
+
 ## 0.9.0 – 2026-12-21
 
 - Editor (`/editor.php`): Tesira-Datei (.tmf) hochladen, alle Module mit Instance Tag
