@@ -143,6 +143,9 @@ button.cv-menu { border: 0; cursor: pointer; font: inherit; }
     text-transform: uppercase; color: var(--heading-color, var(--muted, #aab0bb));
     border-bottom: 1px solid var(--edge, rgba(255, 255, 255, .08)); }
 
+.cv-card.is-narrow .cv-card-title { padding: 0 8px; font-size: 11px; letter-spacing: .04em; }
+.cv-card-title span { overflow: hidden; text-overflow: ellipsis; }
+
 .cv-root.is-optimized .cv { font-family: var(--font, inherit); }
 .cv-root.is-optimized .cv.in-card.cv-fader,
 .cv-root.is-optimized .cv.in-card.cv-meter,
@@ -209,6 +212,13 @@ button.cv-menu { border: 0; cursor: pointer; font: inherit; }
 .cv-root.is-optimized .cv-led { --t-led-size: 12px; width: 12px; height: 12px; border: 0; box-shadow: none;
     background: rgba(0, 0, 0, .4); }
 .cv-root.is-optimized .cv-grid-item.is-on .cv-led { background: var(--on-accent, #fff); box-shadow: 0 0 8px var(--on-accent, #fff); }
+
+/* Feste Feldhöhe (Karte): Einträge teilen sich den Platz, statt über den Rand zu laufen */
+.cv-root.is-optimized .cv.in-card.cv-grid .cv-grid-item { min-height: 0; min-width: 0; padding: 0 7px; }
+.cv-root.is-optimized .cv.in-card.cv-grid .cv-grid-label { letter-spacing: .02em; }
+/* Preset-Taster: kurz aufleuchten, bei Fehler rot umrandet */
+.cv-root.is-optimized .cv-button.is-on { background: var(--accent, #00c8c8); color: var(--on-accent, #fff); }
+.cv-button.is-error { outline: 2px solid var(--danger, #e5484d); }
 
 /* Kreuzungspunkte: Akzentfarbe, abgerundet, kleine Lücken */
 .cv-root.is-optimized .cv-matrix { gap: 3px; }

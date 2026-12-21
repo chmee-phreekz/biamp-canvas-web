@@ -8,7 +8,8 @@ zugehörigen Biamp Canvas.
 
 **Stand:** Canvas-Dateien (`.bcv`) werden eingelesen, als bearbeitbares JSON-Layout abgelegt
 und im Browser als Bedienoberfläche dargestellt, live verbunden mit dem Tesira, wahlweise
-originalgetreu oder neu gestaltet (responsive, mit Designs).
+originalgetreu oder neu gestaltet (responsive, mit Designs). Eigene Oberflächen entstehen
+im [Editor](#editor) direkt aus der Tesira-Datei (`.tmf`).
 
 ## Aufbau
 
@@ -48,7 +49,7 @@ Projekt holt das Image dagegen direkt per Compose.
    ```yaml
    services:
      tesira-web:
-       image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.7.3
+       image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.0
        pull_policy: always
        container_name: tesira-web
        ports:
@@ -58,7 +59,7 @@ Projekt holt das Image dagegen direkt per Compose.
        restart: unless-stopped
    ```
 
-   Statt `0.7.3` geht auch `latest` (immer der neueste Stand). Mit einer festen Version
+   Statt `0.9.0` geht auch `latest` (immer der neueste Stand). Mit einer festen Version
    weißt du genau, was läuft, und das Update ist zuverlässig (siehe unten).
 
    Den Port links (`8080`) kannst du frei wählen. Der Ordner `data` wird im Projektpfad
@@ -83,7 +84,7 @@ unter [Releases/Tags](https://github.com/chmee-phreekz/biamp-canvas-web/tags).
 
 1. Container Manager → *Projekt* → `tesira-web` → *Stoppen*.
 2. *Aktion → Bearbeiten* (bzw. YAML bearbeiten): in der Zeile `image:` die Version ändern,
-   z. B. `:0.7.3` → `:0.7.4`, speichern.
+   z. B. `:0.7.4` → `:0.9.0`, speichern.
 3. *Aktion → Erstellen*. Weil es diese Version noch nicht lokal gibt, wird sie geladen.
 
 **B) Mit `latest`:**
@@ -166,11 +167,35 @@ als `.json` wieder hochladen, oder direkt im Datenordner bearbeiten.
 - Vor jedem Ersetzen wird das alte Layout als `<name>.layout.bak.json` gesichert
   (*Sicherung zurück* tauscht beide).
 - Erkannt wird „bearbeitet“ an einer Prüfsumme, die der Import ins Layout schreibt.
-- Zurück nach .bcv (in den Biamp-Editor) geht es nicht; das Layout ist die Grundlage für den
-  späteren Editor im Browser.
+- Zurück nach .bcv (in den Biamp-Editor) geht es nicht. Neue Oberflächen baust du im
+  [Editor](#editor).
 
 Das Dateiformat ist nicht offiziell dokumentiert; der Leser (`web/lib/CanvasParser.php`)
 wurde aus Beispieldateien abgeleitet. Was er findet, zeigt `/api/canvas.php` als JSON.
+
+## Editor
+
+Unter `/editor.php` baust du Oberflächen direkt aus der Tesira-Datei, ohne Biamp Canvas:
+
+1. **.tmf laden**: Die Datei aus der Tesira-Software wird gelesen, alle Module mit Instance Tag
+   erscheinen in der Liste. Ordnung wählbar: **A–Z**, **Namen** (gleiche Anfänge zusammengefasst)
+   oder **Art** (Level, Quellwahl, Meter, Mixer …). Die Suche findet auch Kanal- und Quellnamen.
+2. Modul auf die Seite ziehen (oder doppelklicken), oder eine Gruppe mit **Alle platzieren**
+   anordnen. Felder rasten am Raster (64, 128 oder 192) und an ihren Nachbarn ein, zwischen
+   zwei Feldern bleiben immer 16 px Abstand. An der Ecke unten rechts änderst du die Größe.
+3. Feld antippen: Titel, Kanäle, Mute-Taste und Wertanzeige einstellen. Den Namen der aktuellen
+   Seite noch einmal antippen: Seite umbenennen, verschieben oder löschen.
+4. **Live bedienen** probiert die Seite aus; Änderungen wirken dann sofort am Gerät.
+5. **Speichern**, danach **Aktivieren**, damit die Bedienoberfläche sie verwendet.
+
+Bedienfelder gibt es für Level, Quellwahl, Meter, Standard/Matrix Mixer, Router und Presets.
+Andere Module stehen grau in der Liste. Presets brauchen in den Einstellungen die Freigabe
+für rohe TTP-Befehle (Standard: an). Eine neuere .tmf lädst du unter demselben Namen hoch;
+Felder, deren Modul fehlt, sind dann rot umrandet. Abgelegt wird in `data/tesira/` und wie
+bei importierten Dateien in `data/canvas/<name>.layout.json`.
+
+Das .tmf-Format ist nicht dokumentiert, der Leser (`web/lib/TesiraFile.php`) wurde aus einer
+Beispieldatei abgeleitet. Dateien anderer Tesira-Versionen können Lücken haben.
 
 ## Oberfläche optimieren
 

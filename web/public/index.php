@@ -21,7 +21,7 @@ if (isset($_GET['optimize'])) {
 }
 $activeFile = class_exists('CanvasStore') ? (string)CanvasStore::getActive() : '';
 header('Content-Type: text/html; charset=utf-8');
-$v = '?v=7';
+$v = '?v=' . rawurlencode(Version::get());
 $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 ?><!DOCTYPE html>
 <html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>

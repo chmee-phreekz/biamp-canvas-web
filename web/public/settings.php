@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $saved = isset($_GET['saved']);
-$v = '?v=5';
+$v = '?v=' . rawurlencode(Version::get());
 $themeSettings = $saved || !$_POST ? Settings::load() : $values;
 ?><!DOCTYPE html>
 <html lang="de"<?php echo Themes::htmlAttrs($themeSettings); ?>>
@@ -50,6 +50,7 @@ $themeSettings = $saved || !$_POST ? Settings::load() : $values;
     <nav class="nav">
         <a href="index.php">Bedienung</a>
         <a href="canvas.php">Canvas-Dateien</a>
+        <a href="editor.php">Editor</a>
         <a href="settings.php" class="current">Einstellungen</a>
         <a href="test.php">Test</a>
     </nav>

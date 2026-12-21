@@ -177,9 +177,26 @@
         return ctx.bind(o, function (v) { state = (v === true || v === 'true' || v === 1); render(); });
     };
 
-    /* Taster ohne Zuordnung */
-    builders.button = function (o, node) {
+    /* Taster: ruft ein Preset auf (o.preset = ID); ohne Zuordnung ohne Funktion */
+    builders.button = function (o, node, ctx) {
         el('span', 'cv-label', node, o.cap || '');
+        var preset = parseInt(o.preset, 10);
+        if (preset > 0) {
+            var timer = null;
+            node.setAttribute('role', 'button');
+            node.title = 'Preset ' + preset;
+            node.addEventListener('click', function () {
+                removeClass(node, 'is-error');
+                addClass(node, 'is-on');
+                clearTimeout(timer);
+                timer = setTimeout(function () { removeClass(node, 'is-on'); }, 700);
+                ctx.conn.raw('DEVICE recallPreset ' + preset, function (ok, value, line) {
+                    toggleClass(node, 'is-error', !ok);
+                    node.title = ok ? 'Preset ' + preset : 'Preset ' + preset + ': ' + (line || 'nicht ausgeführt');
+                });
+            });
+            return function () { clearTimeout(timer); };
+        }
         addClass(node, 'is-disabled');
         return null;
     };
@@ -255,8 +272,8 @@
     builders.grid = function (o, node, ctx) {
         var items = o.items || [];
         var rows = o.rows || items.length || 1, cols = o.cols || 1;
-        node.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
-        node.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+        node.style.gridTemplateRows = 'repeat(' + rows + ', minmax(0, 1fr))';
+        node.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
         var cells = [], selected = null;
         for (var i = 0; i < rows * cols; i++) {
             (function (idx) {
@@ -524,9 +541,11 @@
             card.style.left = cd.x + 'px'; card.style.top = cd.y + 'px';
             card.style.width = cd.w + 'px'; card.style.height = cd.h + 'px';
             if (cd.title) {
-                var ttl = el('div', 'cv-card-title', card, cd.title);
+                var ttl = el('div', 'cv-card-title', card);
+                el('span', '', ttl, cd.title);
                 ttl.style.height = cd.head + 'px';
                 addClass(card, 'has-title');
+                if (cd.w < 140) { addClass(card, 'is-narrow'); }
             }
         }
         var n = view.objects.length;

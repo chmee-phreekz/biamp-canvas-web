@@ -6,6 +6,7 @@ RUN docker-php-ext-install pcntl \
 
 COPY VERSION /var/www/VERSION
 COPY docker/apache-tesira.conf /etc/apache2/conf-enabled/tesira.conf
+COPY docker/php-tesira.ini /usr/local/etc/php/conf.d/tesira.ini
 COPY docker/entrypoint.sh /usr/local/bin/tesira-entrypoint
 COPY bridge/ /var/www/bridge/
 COPY tools/ /var/www/tools/
