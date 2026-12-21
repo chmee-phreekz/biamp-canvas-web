@@ -39,6 +39,7 @@ class Settings
             'meterRate'  => (int)$env('METER_RATE', 100),
             'allowRaw'   => $env('ALLOW_RAW', '1') === '1',
             'theme'      => (string)$env('THEME', 'canvas'),
+            'optimizeUi' => $env('OPTIMIZE_UI', '0') === '1',
         ];
     }
 
@@ -94,6 +95,7 @@ class Settings
             'meterRate'  => (int)$rate,
             'allowRaw'   => !empty($in['allowRaw']),
             'theme'      => $theme,
+            'optimizeUi' => !empty($in['optimizeUi']),
         ];
         return [$clean, $errors];
     }
@@ -119,6 +121,7 @@ class Settings
         $s['tesiraPort'] = max(1, min(65535, (int)$s['tesiraPort']));
         $s['meterRate'] = max(20, min(5000, (int)$s['meterRate']));
         $s['allowRaw'] = (bool)$s['allowRaw'];
+        $s['optimizeUi'] = !empty($s['optimizeUi']);
         $s['theme'] = preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', (string)$s['theme']) ? (string)$s['theme'] : 'canvas';
         return $s;
     }
