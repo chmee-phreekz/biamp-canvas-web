@@ -58,6 +58,13 @@ docker compose up -d          # nutzt das fertige Image
 docker compose up -d --build  # baut lokal aus dem Quellcode
 ```
 
+## Designs
+
+Fünf wählbare Designs (Art Deco, Ulmer Schule, Clinical Futurism, Dark Industrial und
+Original wie in Biamp Canvas): unter **Einstellungen** als Standard, oben rechts auf den
+Verwaltungsseiten oder per `/?theme=<id>` pro Gerät. Eigene Designs
+als CSS-Datei in `<Datenordner>/themes/` ablegen. Details: [docs/themes.md](docs/themes.md).
+
 ## Testen ohne Tesira
 
 ```

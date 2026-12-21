@@ -1,0 +1,150 @@
+/*
+ * Gemeinsame Regeln der gestalteten Designs für die Bedienoberfläche (index.php).
+ * Ein Design bindet diese Datei per @import ein und setzt danach nur Variablen
+ * (dieselben wie für die übrigen Seiten, siehe app.css und docs/themes.md)
+ * plus eigene Zierelemente. Farben aus der Canvas-Datei (--f-*) werden bewusst
+ * nicht benutzt, damit das Design einheitlich wirkt.
+ *
+ * Der Unterstrich am Anfang hält die Datei aus der Design-Auswahl heraus.
+ */
+@import url("../tokens.css");
+
+:root {
+    /* Grundwerte, falls ein Design etwas nicht setzt */
+    --cv-stage-bg: var(--bg);
+    --cv-panel-bg: var(--surface);
+    --cv-panel-edge: var(--edge);
+    --cv-panel-shadow: none;
+    --cv-panel-radius: var(--radius);
+    --cv-scale-fg: var(--muted);
+    --cv-edit-bg: var(--surface-2);
+    --cv-edit-fg: var(--fg);
+    --cv-edit-edge: var(--edge);
+    --cv-led-off: radial-gradient(circle at 40% 35%, var(--surface), var(--edge) 70%);
+    --cv-led-on: radial-gradient(circle at 40% 35%, #ffffff, var(--accent) 60%);
+    --cv-led-on-glow: 0 0 8px var(--accent);
+    --cv-led-edge: var(--edge-strong);
+    --cv-group-edge: var(--edge);
+    --cv-pager-bg: var(--topbar-bg);
+    --cv-pager-edge: var(--edge);
+    --cv-frame-bg: transparent;
+
+    /* Anbindung an das Grundgerüst canvas.css */
+    --t-font: var(--font);
+    --t-page-bg: var(--bg);
+    --t-stage-bg: var(--cv-stage-bg);
+    --t-stage-outer: var(--bg);
+    --t-text: var(--fg);
+    --t-accent: var(--accent);
+    --t-track-width: var(--fader-fill-width);
+    --t-thumb-w: 30px;
+    --t-thumb-h: 16px;
+    --t-led-size: 30px;
+}
+
+.cv-body { background: var(--page-texture), var(--bg); }
+.cv-stage { background: var(--page-texture), var(--cv-stage-bg); }
+.cv { font-family: var(--font); }
+.cv-message { font-family: var(--font-display); color: var(--fg); }
+
+/* Beschriftungen, Gruppen, Rahmen */
+.cv-static { color: var(--label-fg); }
+.cv-static .cv-label, .cv-group .cv-label {
+    letter-spacing: var(--label-spacing); text-transform: var(--label-transform);
+}
+.cv-group {
+    color: var(--frame-title-fg); border: var(--border-w) solid var(--cv-group-edge);
+    border-radius: var(--cv-panel-radius); font-family: var(--font-display);
+}
+.cv-group.is-vertical-text { padding-left: 6px; }
+.cv-frame { border: var(--border-w) solid var(--frame-edge); background: var(--cv-frame-bg); border-radius: var(--radius-lg); }
+
+/* Taster und Mute */
+.cv-toggle, .cv-button {
+    color: var(--toggle-fg); background: var(--toggle-bg);
+    border: var(--border-w) solid var(--toggle-edge); border-radius: var(--radius);
+    box-shadow: var(--btn-shadow); font-weight: var(--btn-weight);
+    letter-spacing: var(--btn-spacing); text-transform: var(--btn-transform);
+}
+.cv-toggle:active, .cv-button:active { background: var(--btn-bg-active); }
+.cv-toggle.is-on {
+    color: var(--toggle-on-fg); background: var(--toggle-on-bg);
+    border-color: var(--toggle-on-edge); box-shadow: var(--toggle-on-shadow);
+}
+.cv-toggle.is-unknown, .cv-button.is-disabled { opacity: .55; }
+
+/* Fader */
+.cv-fader {
+    background: var(--cv-panel-bg); color: var(--cv-scale-fg);
+    border: var(--border-w) solid var(--cv-panel-edge); border-radius: var(--cv-panel-radius);
+    box-shadow: var(--cv-panel-shadow);
+}
+.cv-fader-track {
+    background: var(--fader-track-bg); box-shadow: 0 0 0 var(--border-w) var(--fader-track-edge);
+    border-radius: var(--fader-track-radius);
+}
+.cv-fader-fill { background: var(--fader-fill); }
+.cv-fader-thumb {
+    background: linear-gradient(transparent calc(50% - 1px), var(--fader-knob-line) calc(50% - 1px), var(--fader-knob-line) calc(50% + 1px), transparent calc(50% + 1px)), var(--fader-knob-bg);
+    border: var(--border-w) solid var(--fader-knob-edge); border-radius: var(--fader-knob-radius);
+    box-shadow: var(--fader-knob-shadow); z-index: 1;
+}
+.cv-fader.is-horizontal .cv-fader-thumb {
+    background: linear-gradient(90deg, transparent calc(50% - 1px), var(--fader-knob-line) calc(50% - 1px), var(--fader-knob-line) calc(50% + 1px), transparent calc(50% + 1px)), var(--fader-knob-bg);
+}
+.cv-fader.is-active .cv-fader-thumb {
+    background: linear-gradient(transparent calc(50% - 1px), var(--fader-knob-line) calc(50% - 1px), var(--fader-knob-line) calc(50% + 1px), transparent calc(50% + 1px)), var(--fader-knob-active);
+}
+.cv-scale, .cv-meter-value, .cv-edit-input { font-family: var(--value-font); }
+
+/* Zahlenfelder */
+.cv-edit, .cv-editspin {
+    background: var(--cv-edit-bg); color: var(--cv-edit-fg);
+    border: var(--border-w) solid var(--cv-edit-edge); border-radius: var(--radius);
+}
+.cv-spin { background: var(--btn-bg); color: var(--btn-fg); border-left: var(--border-w) solid var(--btn-edge); }
+
+/* Meter */
+.cv-meter {
+    background: var(--cv-panel-bg); color: var(--cv-scale-fg);
+    border: var(--border-w) solid var(--cv-panel-edge); border-radius: var(--cv-panel-radius);
+    box-shadow: var(--cv-panel-shadow);
+}
+.cv-meter-bar {
+    background: linear-gradient(to top, var(--meter-low) 0%, var(--meter-low) 64%, var(--meter-mid) 74%, var(--meter-mid) 84%, var(--meter-high) 92%);
+    border: var(--border-w) solid var(--meter-edge); border-radius: var(--meter-radius);
+}
+.cv-meter.is-horizontal .cv-meter-bar {
+    background: linear-gradient(to right, var(--meter-low) 0%, var(--meter-low) 64%, var(--meter-mid) 74%, var(--meter-mid) 84%, var(--meter-high) 92%);
+}
+.cv-meter-bar::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--meter-segments);
+}
+.cv-meter-mask { background: var(--meter-bg); opacity: .92; }
+.cv-meter-peak { background: var(--meter-peak); z-index: 1; }
+.cv-meter-value {
+    background: var(--cv-edit-bg); color: var(--cv-edit-fg); margin-top: 2px;
+    border-radius: var(--radius);
+}
+
+/* Quellauswahl mit LEDs */
+.cv-grid {
+    background: var(--cv-panel-bg); color: var(--fg);
+    border: var(--border-w) solid var(--cv-panel-edge); border-radius: var(--cv-panel-radius);
+    box-shadow: var(--cv-panel-shadow);
+}
+.cv-grid-item { border-bottom: var(--border-w) solid var(--edge); cursor: pointer; }
+.cv-grid-item:last-child { border-bottom: 0; }
+.cv-grid-label { letter-spacing: var(--label-spacing); text-transform: var(--label-transform); }
+.cv-led { background: var(--cv-led-off); border: 2px solid var(--cv-led-edge); }
+.cv-grid-item.is-on .cv-led { background: var(--cv-led-on); box-shadow: var(--cv-led-on-glow); }
+.cv-grid-item.is-on .cv-grid-label { color: var(--accent); }
+
+/* Seitenwahl (Reiter) */
+.cv-pager { background: var(--cv-pager-bg); border-bottom: var(--topbar-edge); }
+.cv-page {
+    color: var(--tab-fg); background: var(--tab-bg);
+    border-right: var(--border-w) solid var(--cv-pager-edge);
+    font-family: var(--font-display); letter-spacing: var(--label-spacing); text-transform: var(--label-transform);
+}
+.cv-page.is-active { color: var(--tab-active-fg); background: var(--tab-active-bg); }

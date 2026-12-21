@@ -3,7 +3,7 @@
 set -e
 
 DATA_DIR="${DATA_DIR:-/var/www/data}"
-mkdir -p "$DATA_DIR"
+mkdir -p "$DATA_DIR" "$DATA_DIR/themes"
 # Ordner aus dem Volume für den Webserver beschreibbar machen
 chown -R www-data:www-data "$DATA_DIR" 2>/dev/null || true
 chmod -R u+rwX,g+rwX "$DATA_DIR" 2>/dev/null || true

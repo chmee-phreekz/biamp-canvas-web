@@ -38,6 +38,7 @@ class Settings
             'tesiraPort' => (int)$env('TESIRA_PORT', 23),
             'meterRate'  => (int)$env('METER_RATE', 100),
             'allowRaw'   => $env('ALLOW_RAW', '1') === '1',
+            'theme'      => (string)$env('THEME', 'canvas'),
         ];
     }
 
@@ -82,11 +83,17 @@ class Settings
         if (!ctype_digit((string)$rate) || (int)$rate < 20 || (int)$rate > 5000) {
             $errors['meterRate'] = 'Meter-Rate muss zwischen 20 und 5000 ms liegen.';
         }
+        $theme = trim((string)(isset($in['theme']) ? $in['theme'] : 'canvas'));
+        if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', $theme)) {
+            $errors['theme'] = 'Ungültiges Design.';
+            $theme = 'canvas';
+        }
         $clean = [
             'tesiraHost' => $host,
             'tesiraPort' => (int)$port,
             'meterRate'  => (int)$rate,
             'allowRaw'   => !empty($in['allowRaw']),
+            'theme'      => $theme,
         ];
         return [$clean, $errors];
     }
@@ -112,6 +119,7 @@ class Settings
         $s['tesiraPort'] = max(1, min(65535, (int)$s['tesiraPort']));
         $s['meterRate'] = max(20, min(5000, (int)$s['meterRate']));
         $s['allowRaw'] = (bool)$s['allowRaw'];
+        $s['theme'] = preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', (string)$s['theme']) ? (string)$s['theme'] : 'canvas';
         return $s;
     }
 }

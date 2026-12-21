@@ -1,0 +1,157 @@
+/* @theme
+ * name: Art Deco
+ * mode: light
+ * description: Elfenbein, Jade und Kupfer, doppelte Linien
+ * swatches: #ded6c2 #fff5df #2c5654 #b67d50 #173638
+ */
+@import url("_base.css");
+
+:root {
+    color-scheme: light;
+    --copper: #b67d50;
+    --deep: #173638;
+    --oxide: #a13e2c;
+    --paper: #f0e5cd;
+    --gold: #dcc586;
+
+    --bg: #ded6c2;
+    --fg: #203b3e;
+    --muted: #665d4d;
+    --surface: #fff5df;
+    --surface-2: #173638;
+    --edge: #ae9671;
+    --edge-strong: #876d4e;
+    --accent: #2c5654;
+    --on-accent: #fff5df;
+    --focus: #197b92;
+    --danger: #a13e2c;
+    --on-danger: #fff5df;
+    --ok: #2c5654;
+    --warn: #b67d50;
+    --err: #a13e2c;
+    --on-status: #fff5df;
+
+    --font: 'Josefin Sans', 'Avenir Next', 'Century Gothic', Futura, 'Trebuchet MS', Arial, sans-serif;
+    --font-display: 'Poiret One', 'Josefin Sans', 'Century Gothic', Futura, sans-serif;
+    --font-size: 15px;
+    --title-size: 26px;
+    --title-weight: 400;
+    --title-spacing: .22em;
+    --title-transform: uppercase;
+    --heading-size: 13px;
+    --heading-weight: 700;
+    --heading-spacing: .19em;
+    --heading-transform: uppercase;
+    --heading-color: var(--fg);
+    --label-size: 11px;
+    --label-spacing: .14em;
+    --label-transform: uppercase;
+    --value-font: 'Josefin Sans', sans-serif;
+
+    --radius: 0;
+    --radius-lg: 0;
+    --card-bg: var(--surface);
+    --card-border: 1px solid var(--edge);
+    --card-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px var(--edge), 0 1px 0 rgba(110, 102, 86, .35);
+    --page-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .43 0 0 0 0 .40 0 0 0 0 .34 0 0 0 .18 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+    --topbar-bg: linear-gradient(#244a48, #173638);
+    --topbar-fg: #fff5df;
+    --topbar-edge: 4px double var(--copper);
+    --nav-fg: #dcc586;
+    --nav-active-bg: transparent;
+    --nav-active-fg: #fff5df;
+
+    --btn-bg: linear-gradient(#fbedd0, #e1cda8);
+    --btn-fg: var(--fg);
+    --btn-edge: #876d4e;
+    --btn-bg-active: linear-gradient(#e1cda8, #fbedd0);
+    --btn-shadow: none;
+    --btn-transform: uppercase;
+    --btn-spacing: .14em;
+    --btn-weight: 600;
+    --input-bg: #fff5df;
+    --input-fg: var(--fg);
+    --input-edge: #83684d;
+
+    --fader-width: 46px;
+    --fader-track-bg: linear-gradient(90deg, #102a2c, #173638 50%, #102a2c);
+    --fader-track-edge: var(--copper);
+    --fader-ticks: repeating-linear-gradient(to top, rgba(220, 197, 134, .45) 0 1px, transparent 1px 10%);
+    --fader-fill: linear-gradient(90deg, #3f7a74, #6fa79b);
+    --fader-fill-width: 8px;
+    --fader-knob-height: 30px;
+    --fader-knob-bg: linear-gradient(#f4e3b2, #dcc586 45%, #b67d50 55%, #d9b37a);
+    --fader-knob-edge: #6e5235;
+    --fader-knob-radius: 0;
+    --fader-knob-shadow: 0 2px 3px rgba(14, 39, 39, .45);
+    --fader-knob-line: #173638;
+    --fader-knob-active: linear-gradient(#fff5df, #f4e3b2 45%, #d39a66 55%, #f0cf98);
+
+    --toggle-on-bg: linear-gradient(#b4503c, #8e3324);
+    --toggle-on-fg: #fff5df;
+    --toggle-on-edge: #6f2a1e;
+    --toggle-on-shadow: inset 0 1px 2px rgba(14, 39, 39, .4);
+
+    --meter-width: 24px;
+    --meter-bg: #173638;
+    --meter-edge: var(--copper);
+    --meter-radius: 0;
+    --meter-low: #4f9d8f;
+    --meter-mid: #dcc586;
+    --meter-high: #c0503a;
+    --meter-peak: #fff5df;
+    --meter-segments: repeating-linear-gradient(to top, transparent 0 5px, #173638 5px 7px);
+
+    --canvas-bg: var(--bg);
+    --frame-bg: rgba(255, 245, 223, .55);
+    --frame-edge: var(--edge);
+    --frame-title-fg: var(--fg);
+    --tab-bg: linear-gradient(#fbedd0, #e1cda8);
+    --tab-fg: var(--fg);
+    --tab-active-bg: linear-gradient(#38605a, #1e4141);
+    --tab-active-fg: #fff5df;
+}
+
+/* Zier: Überschriften zwischen zwei feinen Doppellinien, zentrierte Stufenrahmen */
+.topbar h1 { color: #f4e3b2; }
+.nav a.current { box-shadow: inset 0 -2px 0 var(--copper); }
+.card { padding: 20px 22px; }
+.card h2 { display: flex; align-items: center; gap: 14px; text-align: center; }
+.card h2::before, .card h2::after {
+    content: ""; flex: 1; height: 5px;
+    border-top: 1px solid var(--copper); border-bottom: 1px solid var(--copper);
+}
+.frame {
+    box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--copper);
+}
+.tab { font-family: var(--font); font-weight: 600; font-size: 12px; }
+.tab.active { border-color: #254745; }
+.strip-title { color: var(--fg); }
+.fader-value, .meter-value { color: var(--fg); letter-spacing: .06em; }
+.toggle { min-width: 92px; }
+
+/* ---------- Bedienoberfläche ---------- */
+:root {
+    --cv-stage-bg: var(--bg);
+    --cv-panel-bg: var(--surface);
+    --cv-panel-edge: var(--edge);
+    --cv-panel-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px rgba(182, 125, 80, .55), 0 1px 0 rgba(110, 102, 86, .3);
+    --cv-scale-fg: var(--muted);
+    --cv-edit-bg: #173638;
+    --cv-edit-fg: #f4e3b2;
+    --cv-edit-edge: #876d4e;
+    --cv-led-off: radial-gradient(circle at 40% 35%, #fff5df, #dcc586 45%, #876d4e);
+    --cv-led-on: radial-gradient(circle at 40% 35%, #e9fff8, #4f9d8f 50%, #2c5654);
+    --cv-led-on-glow: 0 0 8px rgba(79, 157, 143, .8);
+    --cv-led-edge: #876d4e;
+    --cv-group-edge: var(--copper);
+    --cv-pager-bg: linear-gradient(#244a48, #173638);
+    --cv-pager-edge: #254745;
+    --t-thumb-w: 32px;
+    --t-thumb-h: 16px;
+}
+.cv-page { background: transparent; color: #dcc586; font-family: var(--font); font-weight: 600; font-size: .8em; }
+.cv-page.is-active { background: linear-gradient(#fbedd0, #e1cda8); color: var(--fg); box-shadow: inset 0 -3px 0 var(--copper); }
+.cv-group { border-style: double; border-width: 3px; font-family: var(--font); font-weight: 600; }
+.cv-toggle, .cv-button { font-size: .85em; }
