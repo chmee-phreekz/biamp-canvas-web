@@ -48,7 +48,8 @@ Projekt holt das Image dagegen direkt per Compose.
    ```yaml
    services:
      tesira-web:
-       image: ghcr.io/chmee-phreekz/biamp-canvas-web:latest
+       image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.7.3
+       pull_policy: always
        container_name: tesira-web
        ports:
          - "8080:80"
@@ -56,6 +57,9 @@ Projekt holt das Image dagegen direkt per Compose.
          - ./data:/var/www/data
        restart: unless-stopped
    ```
+
+   Statt `0.7.3` geht auch `latest` (immer der neueste Stand). Mit einer festen Version
+   weißt du genau, was läuft, und das Update ist zuverlässig (siehe unten).
 
    Den Port links (`8080`) kannst du frei wählen. Der Ordner `data` wird im Projektpfad
    angelegt; dort liegen Einstellungen, Canvas-Dateien und eigene Designs. Sie bleiben bei
@@ -69,9 +73,31 @@ Projekt holt das Image dagegen direkt per Compose.
 5. Unter `http://<synology-ip>:8080/canvas.php` die `.bcv`-Datei aus Biamp Canvas hochladen.
    Die Bedienoberfläche liegt dann unter `http://<synology-ip>:8080/`.
 
-**Update auf eine neue Version:** Container Manager → *Projekt* → `tesira-web` →
-*Stoppen*, dann *Aktion → Erstellen* (holt das neue `latest`) und wieder *Starten*.
-Einstellungen und Dateien im Ordner `data` bleiben erhalten.
+### Update auf eine neue Version
+
+Der Container Manager verwendet beim *Erstellen* ein Image, das schon auf der Synology liegt,
+und lädt `latest` dann **nicht** neu. Zuverlässig sind diese beiden Wege:
+
+**A) Feste Version (empfohlen):** Die neue Versionsnummer steht oben auf jeder Seite und
+unter [Releases/Tags](https://github.com/chmee-phreekz/biamp-canvas-web/tags).
+
+1. Container Manager → *Projekt* → `tesira-web` → *Stoppen*.
+2. *Aktion → Bearbeiten* (bzw. YAML bearbeiten): in der Zeile `image:` die Version ändern,
+   z. B. `:0.7.3` → `:0.7.4`, speichern.
+3. *Aktion → Erstellen*. Weil es diese Version noch nicht lokal gibt, wird sie geladen.
+
+**B) Mit `latest`:**
+
+1. *Projekt* → `tesira-web` → *Stoppen*, dann *Aktion → Bereinigen*
+   (entfernt den Container, die Daten im Ordner `data` bleiben).
+2. Container Manager → *Image* → `ghcr.io/chmee-phreekz/biamp-canvas-web` auswählen →
+   *Löschen*.
+3. *Projekt* → `tesira-web` → *Aktion → Erstellen*. Das Image fehlt jetzt und wird neu geladen.
+
+Per SSH geht beides auch so: `cd /volume1/docker/tesira-web && sudo docker compose pull && sudo docker compose up -d`.
+
+Welche Version läuft, steht oben auf jeder Seite (z. B. „Tesira Web v0.7.3“).
+Einstellungen und Dateien im Ordner `data` bleiben bei jedem Update erhalten.
 
 Am Tesira muss **Telnet (TTP)** erlaubt sein (Standard, Port 23).
 
@@ -85,6 +111,13 @@ docker compose up -d --build  # baut lokal aus dem Quellcode
 ```
 
 Auf der Synology reicht die YAML aus dem Abschnitt oben.
+
+## Versionen
+
+Die aktuelle Version steht in der Datei [`VERSION`](VERSION) und wird oben auf jeder Seite
+angezeigt; Änderungen stehen in [`CHANGELOG.md`](CHANGELOG.md). Jede Änderung, die nach `main`
+geht, erhöht die Version (`0.7.3` → `0.7.4`, größere Schritte `0.8.0`). GitHub Actions baut
+dann die Image-Tags `latest`, `0.7.4` und `0.7` und legt den Git-Tag `v0.7.4` an.
 
 ## Designs
 

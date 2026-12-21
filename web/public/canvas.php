@@ -4,6 +4,7 @@ require __DIR__ . '/../lib/CanvasStore.php';
 foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
     if (is_file($lib . '/Settings.php')) {
         require_once $lib . '/Settings.php';
+        require_once $lib . '/Version.php';
         require_once $lib . '/Themes.php';
         break;
     }
@@ -101,7 +102,7 @@ $v = '?v=5';
 </head>
 <body>
 <header class="topbar">
-    <h1>Tesira Web</h1>
+    <h1>Tesira Web <small class="version" title="Version"><?php echo htmlspecialchars(Version::label(), ENT_QUOTES, 'UTF-8'); ?></small></h1>
     <nav class="nav">
         <a href="index.php">Bedienung</a>
         <a href="canvas.php" class="current">Canvas-Dateien</a>

@@ -196,3 +196,5 @@ button:active { background: var(--btn-bg-active); }
 .files .actions form, .files .actions a.button { margin-top: 4px; }
 .badge { font-size: 11px; background: var(--accent); color: var(--on-accent); padding: 2px 8px; border-radius: 10px; margin-left: 6px; }
 button.danger { background: var(--err); color: var(--on-status); border-color: var(--err); }
+
+.topbar h1 .version { font-size: 12px; font-weight: 400; opacity: .6; margin-left: 4px; letter-spacing: 0; text-transform: none; }

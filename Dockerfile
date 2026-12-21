@@ -4,6 +4,7 @@ FROM php:8.3-apache
 RUN docker-php-ext-install pcntl \
  && a2enmod proxy proxy_http proxy_wstunnel headers
 
+COPY VERSION /var/www/VERSION
 COPY docker/apache-tesira.conf /etc/apache2/conf-enabled/tesira.conf
 COPY docker/entrypoint.sh /usr/local/bin/tesira-entrypoint
 COPY bridge/ /var/www/bridge/
