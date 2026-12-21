@@ -5,7 +5,9 @@
  * Hauptschleife (stream_select) bedient.
  *
  * - beantwortet die Telnet-Optionsverhandlung (lehnt alles ab)
- * - schickt Befehle gestaffelt: bis zu $maxInFlight gleichzeitig offen, Antworten
+ * - schickt Befehle der Reihe nach ($maxInFlight gleichzeitig offen, Standard 1);
+ *   Befehle mit niedriger Priorität (Vorab-Abos) gehen nur raus, wenn sonst nichts ansteht,
+ *   und immer einzeln, damit der Tesira nicht überlastet wird. Antworten
  *   kommen in derselben Reihenfolge zurück (FIFO)
  * - liefert Antworten (+OK / -ERR) an den jeweiligen Callback
  * - liefert Subscription-Meldungen ("! publishToken ...") an onPublish
@@ -22,6 +24,7 @@ class TesiraClient
     private $ready = false;          // Willkommensmeldung empfangen
     private $buffer = '';
     private $queue = [];             // wartende Befehle: [cmd, callback]
+    private $lowQueue = [];          // niedrige Priorität: cmd => [cmd, callback]
     private $inFlight = [];          // gesendet, Antwort offen: [cmd, callback, sentAt]
     private $nextConnectAt = 0;
     private $connectStartedAt = 0;
@@ -33,7 +36,7 @@ class TesiraClient
     public $reconnectDelay = 3.0;
     public $keepAliveInterval = 30.0;
     /** Befehle, die gleichzeitig unterwegs sein dürfen (TTP antwortet der Reihe nach) */
-    public $maxInFlight = 8;
+    public $maxInFlight = 1;
 
     /** @var callable|null function(bool $connected) */
     public $onStatus = null;
@@ -98,13 +101,28 @@ class TesiraClient
     /**
      * Befehl einreihen. Callback: function(bool $ok, mixed $value, string $line)
      */
-    public function send($cmd, $callback = null)
+    public function send($cmd, $callback = null, $low = false)
     {
         $cmd = str_replace(["\r", "\n"], ' ', trim($cmd));
         if ($cmd === '') {
             return;
         }
-        $this->queue[] = [$cmd, $callback];
+        if ($low) {
+            $this->lowQueue[$cmd] = [$cmd, $callback];
+        } else {
+            $this->queue[] = [$cmd, $callback];
+        }
+        $this->pump();
+    }
+
+    /** Wartet der Befehl noch mit niedriger Priorität, kommt er nach vorn. */
+    public function promote($cmd)
+    {
+        if (!isset($this->lowQueue[$cmd])) {
+            return;
+        }
+        $this->queue[] = $this->lowQueue[$cmd];
+        unset($this->lowQueue[$cmd]);
         $this->pump();
     }
 
@@ -140,7 +158,7 @@ class TesiraClient
             $this->disconnect();
             return;
         }
-        if ($this->ready && !$this->inFlight && empty($this->queue)
+        if ($this->ready && !$this->inFlight && empty($this->queue) && empty($this->lowQueue)
             && $now - $this->lastActivity > $this->keepAliveInterval) {
             $this->send('DEVICE get version');
         }
@@ -228,8 +246,9 @@ class TesiraClient
         $this->nextConnectAt = microtime(true) + $this->reconnectDelay;
 
         // offene Befehle mit Fehler beenden
-        $pending = array_merge($this->inFlight, $this->queue);
+        $pending = array_merge($this->inFlight, $this->queue, array_values($this->lowQueue));
         $this->queue = [];
+        $this->lowQueue = [];
         $this->inFlight = [];
         foreach ($pending as $p) {
             if ($p[1]) {
@@ -353,6 +372,13 @@ class TesiraClient
             $this->inFlight[] = $next;
             $out .= $next[0] . "\n";
         }
+        if (!$this->queue && !$this->inFlight && $this->lowQueue) {
+            $next = reset($this->lowQueue);
+            unset($this->lowQueue[$next[0]]);
+            $next[2] = microtime(true);
+            $this->inFlight[] = $next;
+            $out .= $next[0] . "\n";
+        }
         if ($out !== '' && @fwrite($this->stream, $out) === false) {
             $this->disconnect();
         }
@@ -361,7 +387,7 @@ class TesiraClient
     /** Anzahl wartender + offener Befehle (für Statistik/Tests) */
     public function pendingCount()
     {
-        return count($this->queue) + count($this->inFlight);
+        return count($this->queue) + count($this->lowQueue) + count($this->inFlight);
     }
 
     /**

@@ -2,6 +2,17 @@
 
 Versionen nach dem Schema Major.Minor.Patch. Die aktuelle Version steht in `VERSION`.
 
+## 0.9.3 – 2026-12-21
+
+Nach dem Protokoll vom echten Tesira (5.7) angepasst:
+- Vorab-Abos laufen nur noch im Hintergrund, einzeln und mit niedriger Priorität. Was der
+  Browser gerade anzeigt, wird immer zuerst abgefragt. Bisher standen die Anfragen einer
+  Seite hinter über 1000 Vorab-Abos und kamen erst nach rund 20 s.
+- Ein Befehl nach dem anderen statt bis zu 8 gleichzeitig (der Tesira braucht ca. 18 ms je
+  Abo, gleichzeitiges Senden bringt im LAN nichts und hat ihn zum Stocken gebracht).
+- Meter werden wieder je Kanal abonniert. Audio-Meter lehnen das Sammel-Attribut `levels`
+  ab oder antworten gar nicht. Gebündelt werden nur noch Fader und Mutes.
+
 ## 0.9.2 – 2026-12-21
 
 - Protokoll der Brücke höchstens 60 Zeilen pro Minute (bei ständigen Neuverbindungen schrieb
