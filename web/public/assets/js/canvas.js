@@ -281,9 +281,84 @@
         });
     };
 
-    builders.matrix = function (o, node) {
-        el('span', 'cv-label', node, 'Matrix ' + (o.tag || '') + ' (noch nicht unterstützt)');
-        return null;
+    /*
+     * Kreuzungspunkt-Raster (Standard Mixer, Matrix Mixer, Router).
+     * Zeilen = Eingänge, Spalten = Ausgänge (Busse), Index "Eingang Ausgang", 1-basiert.
+     * Mixer: crosspoint / crosspointLevelState je Punkt (true/false).
+     * Router: input je Ausgang = Nummer des Eingangs (0 = keiner).
+     */
+    builders.matrix = function (o, node, ctx) {
+        var mx = o.mx;
+        if (!mx || !o.tag) {
+            el('span', 'cv-label', node, 'Matrix ' + (o.tag || '') + ' (nicht lesbar)');
+            return null;
+        }
+        var R = mx.rows.length, C = mx.cols.length, r, c;
+        var headH = Math.min(mx.head, o.h / 3);
+        node.style.gridTemplateColumns = Math.min(mx.labelW, o.w / 3) + 'px repeat(' + C + ', minmax(0, 1fr))';
+        node.style.gridTemplateRows = (headH / 2) + 'px ' + (headH / 2) + 'px repeat(' + R + ', minmax(0, 1fr))';
+        var corner = el('div', 'cv-mx-corner', node, mx.rowTitle || '');
+        corner.style.gridRow = '1 / span 2';
+        var ct = el('div', 'cv-mx-title', node, mx.colTitle || '');
+        ct.style.gridColumn = '2 / span ' + C;
+        for (c = 0; c < C; c++) { el('div', 'cv-mx-col', node, mx.cols[c]); }
+        var cells = [], unsubs = [];
+        for (r = 0; r < R; r++) {
+            el('div', 'cv-mx-row', node, mx.rows[r]);
+            cells.push([]);
+            for (c = 0; c < C; c++) {
+                var cell = el('div', 'cv-mx-cell is-unknown', node);
+                cell.setAttribute('role', 'button');
+                cell.title = mx.rows[r] + ' → ' + mx.cols[c];
+                cells[r].push(cell);
+            }
+        }
+        function show(cell, on) {
+            removeClass(cell, 'is-unknown');
+            toggleClass(cell, 'is-on', on);
+        }
+        function isOn(v) { return v === true || v === 'true' || v === 1; }
+
+        if (mx.mode === 'router') {
+            var sel = [];
+            for (c = 0; c < C; c++) {
+                (function (c) {
+                    sel[c] = null;
+                    function render() { for (var r2 = 0; r2 < R; r2++) { show(cells[r2][c], sel[c] === r2 + 1); } }
+                    for (var r1 = 0; r1 < R; r1++) {
+                        (function (r1) {
+                            cells[r1][c].addEventListener('click', function () {
+                                sel[c] = sel[c] === r1 + 1 ? 0 : r1 + 1;   // nochmal tippen = trennen
+                                render();
+                                ctx.conn.set(o.tag, o.attr, String(c + 1), sel[c]);
+                            });
+                        })(r1);
+                    }
+                    unsubs.push(ctx.bind({ tag: o.tag, attr: o.attr, ch: String(c + 1) }, function (v) {
+                        sel[c] = typeof v === 'number' ? v : parseInt(v, 10) || 0;
+                        render();
+                    }));
+                })(c);
+            }
+        } else {
+            for (r = 0; r < R; r++) {
+                for (c = 0; c < C; c++) {
+                    (function (cell, idx) {
+                        var state = null;
+                        cell.addEventListener('click', function () {
+                            state = !state;
+                            show(cell, state);
+                            ctx.conn.set(o.tag, o.attr, idx, state);
+                        });
+                        unsubs.push(ctx.bind({ tag: o.tag, attr: o.attr, ch: idx }, function (v) {
+                            state = isOn(v);
+                            show(cell, state);
+                        }));
+                    })(cells[r][c], (r + 1) + ' ' + (c + 1));
+                }
+            }
+        }
+        return function () { for (var i = 0; i < unsubs.length; i++) { unsubs[i](); } };
     };
 
     builders.static = function (o, node) {

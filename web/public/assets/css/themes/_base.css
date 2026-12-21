@@ -148,3 +148,16 @@
     font-family: var(--font-display); letter-spacing: var(--label-spacing); text-transform: var(--label-transform);
 }
 .cv-page.is-active { color: var(--tab-active-fg); background: var(--tab-active-bg); }
+
+/* Kreuzungspunkte (Mixer/Router) */
+.cv-matrix {
+    background: var(--cv-panel-bg); color: var(--fg);
+    border: var(--border-w) solid var(--cv-panel-edge); border-radius: var(--cv-panel-radius);
+    box-shadow: var(--cv-panel-shadow); padding: 2px;
+}
+.cv-mx-corner, .cv-mx-title { color: var(--frame-title-fg); font-family: var(--font-display);
+    letter-spacing: var(--label-spacing); text-transform: var(--label-transform); }
+.cv-mx-col, .cv-mx-row { color: var(--label-fg); }
+.cv-mx-cell { background: var(--btn-bg); border: var(--border-w) solid var(--btn-edge); border-radius: var(--radius); }
+.cv-mx-cell.is-on { background: var(--accent); border-color: var(--accent); }
+.cv-mx-cell.is-unknown { opacity: .55; }

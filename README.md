@@ -148,8 +148,9 @@ im Datenordner abgelegt und ist danach unter `/` als Bedienoberfläche zu sehen.
 sind möglich, eine davon ist aktiv.
 
 Unterstützt: Seitenwahl (Pager), Fader, Mute/Toggle-Buttons, Zahlenfelder, Edit-Spin,
-Meter, Quellauswahl-Raster (Source Selector), Beschriftungen, Gruppen und Rahmen.
-Noch nicht: Kreuzungspunkt-Raster auf Mixern/Routern (werden als Platzhalter angezeigt).
+Meter, Quellauswahl-Raster (Source Selector), Kreuzungspunkt-Raster auf Standard Mixer
+(`crosspoint`), Matrix Mixer (`crosspointLevelState`) und Router (`input`), Beschriftungen,
+Gruppen und Rahmen.
 
 ### Layout als JSON nachbessern
 

@@ -83,3 +83,10 @@
 .cv-page { color: var(--t-pager-text); background: linear-gradient(var(--t-pager-top), var(--t-pager-bottom));
     border-right: 1px solid #000; }
 .cv-page.is-active { background: linear-gradient(#9a9a9a, var(--t-pager-active)); }
+
+/* Kreuzungspunkte wie in Canvas: dunkle Felder, aktive blau */
+.cv-matrix { background: #111; gap: 2px; }
+.cv-mx-corner, .cv-mx-title, .cv-mx-col, .cv-mx-row { background: #2e2e2e; color: #fff; }
+.cv-mx-cell { background: linear-gradient(#4a4a4a, #1c1c1c); }
+.cv-mx-cell.is-on { background: linear-gradient(#1a8cff, #003c8a); }
+.cv-mx-cell.is-unknown { opacity: .6; }

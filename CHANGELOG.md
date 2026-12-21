@@ -2,6 +2,14 @@
 
 Versionen nach dem Schema Major.Minor.Patch. Die aktuelle Version steht in `VERSION`.
 
+## 0.7.4 – 2026-12-21
+
+- Matrix-Mixer: Kreuzungspunkt-Raster auf Standard Mixer, Matrix Mixer und Router werden
+  jetzt gelesen (Zeilen-/Spaltennamen, Titel „CH“/„Bus“) und live bedient: Tippen schaltet
+  einen Punkt, Änderungen von anderen Geräten erscheinen sofort. Im Original- und im
+  optimierten Modus, in allen Designs.
+- Vorhandene, unbearbeitete Layouts werden beim ersten Aufruf automatisch neu erzeugt.
+
 ## 0.7.3 – 2026-12-21
 
 Erste Version mit Nummer. Stand:
