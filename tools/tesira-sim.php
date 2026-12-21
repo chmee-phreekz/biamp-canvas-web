@@ -11,6 +11,7 @@
  *   SIM_NO_GROUP=1  levels/mutes ablehnen (-ERR), um die Einzel-Abos zu testen
  *   SIM_LOG=1       jeden empfangenen Befehl ausgeben
  *   SIM_HANG=text   Befehle, die text enthalten, nie beantworten (Fehlerfall testen)
+ *   SIM_DELAY_MS=n  jede Antwort n ms verzögern (echtes Gerät: ca. 18 ms je Abo)
  *   SIM_MAXPIPE=n   Verbindung schließen, wenn mehr als n Befehle auf einmal kommen
  */
 
@@ -304,6 +305,9 @@ while (true) {
                 if ($line !== '' && $hang && strpos($line, $hang) !== false) {
                     fwrite($s, $line . "\r\n");   // nur Echo, keine Antwort
                     continue;
+                }
+                if ($line !== '' && getenv('SIM_DELAY_MS')) {
+                    usleep(1000 * (int)getenv('SIM_DELAY_MS'));
                 }
                 if ($line !== '') {
                     fwrite($s, handle($id, $line));

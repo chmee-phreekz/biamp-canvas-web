@@ -239,18 +239,20 @@ JSON über WebSocket, siehe Kopf von `bridge/server.php`.
 
 ### Wie die Brücke Werte lädt
 
-- **Gebündelt:** Kanäle eines mehrkanaligen Blocks (Level, Mute, Meter, Eingänge …) laufen
+- **Gebündelt:** Fader- und Mute-Kanäle eines mehrkanaligen Blocks (Level, Eingänge …) laufen
   über ein einziges Abo `levels` bzw. `mutes` statt über eines je Kanal. Kennt ein Block das
-  Sammel-Attribut nicht, abonniert die Brücke die Kanäle automatisch einzeln.
-- **Gleichzeitig:** bis zu 8 TTP-Befehle sind gleichzeitig unterwegs (der Tesira antwortet
-  der Reihe nach), statt auf jede Antwort zu warten.
+  Sammel-Attribut nicht, abonniert die Brücke die Kanäle automatisch einzeln. Meter laufen
+  immer je Kanal (Audio-Meter kennen `levels` am Tesira 5.7 nicht zuverlässig).
+- **Vorrang:** Was der Browser gerade anzeigt, wird immer zuerst abgefragt. Die Befehle gehen
+  einzeln an den Tesira (er braucht ca. 18 ms je Abo).
 - **Vorab:** Gleich nach dem Start abonniert die Brücke alle bedienbaren Werte der aktiven
-  Oberfläche (inkl. aller Kreuzungspunkte, ohne Meter) und hält sie aktuell. Jede Seite
+  Oberfläche (inkl. aller Kreuzungspunkte, ohne Meter) im Hintergrund und hält sie aktuell
+  (bei rund 1400 Werten dauert das etwa eine halbe Minute nach dem Start). Jede Seite
   erscheint dadurch sofort mit Werten, auch die Matrix-Mixer. Für Kreuzungspunkte gibt es im
   TTP kein Sammel-Attribut, sie werden deshalb einmal im Hintergrund einzeln abonniert.
 - **Nachlauf:** Abos, die kein Browser mehr braucht (z. B. Meter nach einem Seitenwechsel),
   bleiben 20 s bestehen, damit der Rückweg sofort Werte hat.
 - **Sicherheitsmodus:** Kommt der Tesira damit nicht zurecht (keine Antwort, Verbindung
   getrennt), schaltet die Brücke bis zum nächsten Neustart des Containers selbst auf die
-  vorsichtige Abfrage um: ein Befehl nach dem anderen, keine Vorab-Abos. Im Protokoll des
+  vorsichtige Abfrage um: keine Vorab-Abos. Im Protokoll des
   Containers steht dann „Sicherheitsmodus“.

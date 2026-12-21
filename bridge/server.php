@@ -90,6 +90,7 @@ $ups = [];
 $tokens = [];     // token => upKey
 $tokenSeq = 1;
 $noGroup = [];    // "tag|attr" => true, wenn das Sammel-Attribut nicht geht
+$groupOk = [];    // "tag|attr" => true: Bedienelement (kein Meter) der aktiven Oberfläche, darf gebündelt werden
 const WARM = 0;   // Pseudo-Client für das Vorab-Abonnieren
 const LINGER = 20;   // s; Werte der aktiven Oberfläche hält WARM ohnehin dauerhaft
 const GROUP_ATTRS = ['level' => 'levels', 'mute' => 'mutes'];
@@ -137,9 +138,12 @@ function cleanPart($s)
 }
 
 /** Welche Tesira-Abfrage bedient einen Browser-Schlüssel? [upKey, tag, attr, index, group, pos] */
-function routeFor($tag, $attr, $index, $noGroup)
+function routeFor($tag, $attr, $index, $noGroup, $groupOk)
 {
-    if (isset(GROUP_ATTRS[$attr]) && ctype_digit($index) && (int)$index > 0 && !isset($noGroup[$tag . '|' . $attr])) {
+    // Gebündelt werden nur Fader/Mutes der aktiven Oberfläche. Meter bleiben einzeln:
+    // Am echten Tesira (5.7) lehnen Audio-Meter "levels" ab oder antworten gar nicht.
+    if (isset(GROUP_ATTRS[$attr]) && ctype_digit($index) && (int)$index > 0
+        && isset($groupOk[$tag . '|' . $attr]) && !isset($noGroup[$tag . '|' . $attr])) {
         $g = GROUP_ATTRS[$attr];
         return [makeKey($tag, $g, ''), $tag, $g, '', true, (int)$index - 1];
     }
@@ -200,6 +204,16 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
         return;   // hat den Tesira schon einmal hängen lassen
     }
     $ups[$upKey]['active'] = true;
+    // Nur für den Vorab-Client? Dann mit niedriger Priorität, Browser-Anfragen gehen vor.
+    $low = true;
+    foreach (array_keys($u['downs']) as $k) {
+        foreach (array_keys(isset($subs[$k]) ? $subs[$k]['clients'] : []) as $cid) {
+            if ($cid !== WARM) {
+                $low = false;
+                break 2;
+            }
+        }
+    }
     $tesira->send($cmd, function ($ok, $value, $line) use ($upKey, &$ups, &$subs, &$noGroup, $tesira, $ws, $fanOut, &$attach) {
         if (!isset($ups[$upKey])) {
             return;
@@ -242,13 +256,13 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
                     $fanOut($upKey, $value);
                 }
             });
-    });
+    }, $low);
 };
 
 /** Browser-Schlüssel an ein (neues oder vorhandenes) Tesira-Abo hängen. */
-$attach = function ($key) use (&$subs, &$ups, &$tokens, &$tokenSeq, &$noGroup, &$meterRate, $tesira, &$startSubscription) {
+$attach = function ($key) use (&$subs, &$ups, &$tokens, &$tokenSeq, &$noGroup, &$groupOk, &$meterRate, $tesira, &$startSubscription) {
     $s = $subs[$key];
-    list($upKey, $tag, $attr, $index, $group, $pos) = routeFor($s['tag'], $s['attr'], $s['index'], $noGroup);
+    list($upKey, $tag, $attr, $index, $group, $pos) = routeFor($s['tag'], $s['attr'], $s['index'], $noGroup, $groupOk);
     if (!isset($ups[$upKey])) {
         $token = 'S' . ($tokenSeq++);
         $ups[$upKey] = [
@@ -270,7 +284,7 @@ $attach = function ($key) use (&$subs, &$ups, &$tokens, &$tokenSeq, &$noGroup, &
 };
 
 /** Browser (oder WARM) abonniert einen Schlüssel. */
-$addClient = function ($id, $tag, $attr, $index, $rate) use (&$subs, &$ups, $ws, $attach) {
+$addClient = function ($id, $tag, $attr, $index, $rate) use (&$subs, &$ups, $ws, $tesira, $attach) {
     $key = makeKey($tag, $attr, $index);
     if (!isset($subs[$key])) {
         $subs[$key] = ['tag' => $tag, 'attr' => $attr, 'index' => $index, 'rate' => $rate,
@@ -281,6 +295,10 @@ $addClient = function ($id, $tag, $attr, $index, $rate) use (&$subs, &$ups, $ws,
         $attach($key);
     } else {
         $ups[$subs[$key]['up']]['idleSince'] = null;
+        if ($id !== WARM) {
+            // wartet das Abo noch als Vorab-Abo, kommt es jetzt nach vorn
+            $tesira->promote(subscribeCmd($ups[$subs[$key]['up']]));
+        }
     }
     if ($id !== WARM && $subs[$key]['value'] !== null) {
         $ws->send($id, json_encode(['type' => 'value', 'key' => $key, 'value' => $subs[$key]['value']]));
@@ -368,7 +386,7 @@ $tesira->onTrouble = function ($reason, $cmd) use (&$safe, &$badCmds, &$ups, &$s
         }
         $warmSet = [];
         $warmSig = 'aus';
-        logmsg('Sicherheitsmodus: Tesira kommt nicht mit (' . $reason . '). Ab jetzt ein Befehl nach dem anderen, keine Vorab-Abos.');
+        logmsg('Sicherheitsmodus: Tesira kommt nicht mit (' . $reason . '). Ab jetzt keine Vorab-Abos.');
         return;
     }
     if ($reason === 'timeout' && $cmd !== null && strpos($cmd, ' subscribe ') !== false) {
@@ -419,11 +437,13 @@ function warmKeys()
     $name = is_file("$dir/active.txt") ? trim((string)file_get_contents("$dir/active.txt")) : '';
     $file = "$dir/$name.layout.json";
     if ($name === '' || !is_file($file)) {
-        return [[], null];
+        return [[], null, []];
     }
     $sig = $file . '@' . filemtime($file);
     $data = json_decode((string)file_get_contents($file), true);
     $out = [];
+    $groupOk = [];
+    $meters = [];
     $clean = function ($i) {
         return trim(preg_replace('/\s+/', ' ', preg_replace('/[^0-9 ]/', '', (string)$i)));
     };
@@ -432,8 +452,14 @@ function warmKeys()
             $t = isset($o['t']) ? $o['t'] : '';
             $tag = isset($o['tag']) ? trim((string)$o['tag']) : '';
             $attr = isset($o['attr']) ? preg_replace('/[^A-Za-z0-9_]/', '', $o['attr']) : '';
+            if ($t === 'meter' && $tag !== '') {
+                $meters[$tag] = true;
+            }
             if ($tag === '' || $attr === '' || $t === 'meter') {
                 continue;
+            }
+            if (isset(GROUP_ATTRS[$attr]) && $t !== 'matrix' && $t !== 'grid') {
+                $groupOk[$tag . '|' . $attr] = true;
             }
             if ($t === 'matrix' && isset($o['mx']['rows'], $o['mx']['cols'])) {
                 $R = count($o['mx']['rows']);
@@ -453,20 +479,26 @@ function warmKeys()
             $out[makeKey($tag, $attr, $idx)] = [$tag, $attr, $idx];
         }
     }
-    return [$out, $sig];
+    foreach (array_keys($groupOk) as $k) {
+        if (isset($meters[explode('|', $k)[0]])) {
+            unset($groupOk[$k]);
+        }
+    }
+    return [$out, $sig, $groupOk];
 }
 
 $warmSig = null;
 $warmSet = [];
-$refreshWarm = function () use (&$warmSig, &$warmSet, &$safe, $addClient, $removeClientFromSub, &$meterRate) {
-    if ($safe) {
-        return;
-    }
-    list($keys, $sig) = warmKeys();
+$refreshWarm = function () use (&$warmSig, &$warmSet, &$safe, &$groupOk, $addClient, $removeClientFromSub, &$meterRate) {
+    list($keys, $sig, $groups) = warmKeys();
     if ($sig === $warmSig) {
         return;
     }
     $warmSig = $sig;
+    $groupOk = $groups;
+    if ($safe) {
+        return;
+    }
     foreach (array_keys($warmSet) as $key) {
         if (!isset($keys[$key])) {
             $removeClientFromSub(WARM, $key);
