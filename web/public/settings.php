@@ -100,6 +100,18 @@ $themeSettings = $saved || !$_POST ? Settings::load() : $values;
                 <span class="hint">Oben rechts lässt sich das Design zusätzlich pro Gerät wählen (z. B. dunkel am Tablet). Eigene Themes: CSS-Datei nach <code><?php echo h(Themes::customDir()); ?></code> legen, siehe docs/themes.md.</span>
                 <?php if (isset($errors['theme'])): ?><span class="field-err"><?php echo h($errors['theme']); ?></span><?php endif; ?>
             </fieldset>
+            <fieldset class="settings-optimize">
+                <legend>Oberfläche</legend>
+                <label class="check switch">
+                    <input type="checkbox" name="optimizeUi" value="1" <?php echo !empty($values['optimizeUi']) ? 'checked' : ''; ?>>
+                    <strong>Oberfläche optimieren</strong>
+                </label>
+                <span class="hint">Zeigt die Canvas-Datei bedienfreundlicher an, die Datei selbst bleibt unverändert:
+                    leere Seiten ausblenden, fast bündige Elemente ausrichten, Inhalt auf die ganze Bildschirmfläche
+                    vergrößern, größere Fader-Knöpfe und Tasten für Touch, Wertanzeige beim Ziehen.
+                    Zum Vergleich auf einem Gerät: <a href="index.php?optimize=0">Original</a> ·
+                    <a href="index.php?optimize=1">optimiert</a>.</span>
+            </fieldset>
             <label class="check">
                 <input type="checkbox" name="allowRaw" value="1" <?php echo $values['allowRaw'] ? 'checked' : ''; ?>>
                 TTP-Konsole auf der Testseite erlauben

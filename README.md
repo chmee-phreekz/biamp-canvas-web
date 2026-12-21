@@ -93,6 +93,14 @@ Noch nicht: Kreuzungspunkt-Raster auf Mixern/Routern (werden als Platzhalter ang
 Das Dateiformat ist nicht offiziell dokumentiert; der Leser (`web/lib/CanvasParser.php`)
 wurde aus Beispieldateien abgeleitet. Was er findet, zeigt `/api/canvas.php` als JSON.
 
+## Oberfläche optimieren
+
+Unter **Einstellungen → Oberfläche optimieren** lässt sich die Canvas-Datei bedienfreundlicher
+anzeigen, ohne die Datei zu ändern (`assets/js/optimize.js`): leere Seiten ausblenden, fast
+bündige Elemente (bis 4 px) ausrichten, Inhalt auf die ganze Fläche unter der Seitenwahl
+vergrößern (max. 1,6-fach), Schrift mindestens 11 px, größere Fader-Knöpfe, LEDs und Tasten,
+Wertanzeige beim Ziehen. Pro Gerät zum Vergleich: `/?optimize=0` bzw. `/?optimize=1`.
+
 ## Themes
 
 Die Oberfläche nutzt semantische Klassen (`.cv-fader`, `.cv-meter`, …) und CSS-Variablen.

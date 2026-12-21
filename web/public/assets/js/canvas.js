@@ -85,13 +85,13 @@
 
     var builders = {};
 
-    function scaleTicks(min, max, approx, steps) {
+    function scaleTicks(min, max, approx, steps, anchorMax) {
         var range = max - min, step = 50;
         steps = steps || [5, 10, 20, 25, 50];
         for (var i = 0; i < steps.length; i++) { if (range / steps[i] <= approx) { step = steps[i]; break; } }
         var ticks = [max];
         // Fader: an 0 ausgerichtet, Meter (Schritte 9 usw.): am Maximum
-        var start = step % 10 === 0 || step === 5 && steps.length > 4 ? Math.floor(max / step) * step : max - step;
+        var start = anchorMax ? max - step : Math.floor(max / step) * step;
         for (var v = start; v > min + step * 0.6; v -= step) {
             if (max - v >= step * 0.8) { ticks.push(v); }
         }
@@ -120,6 +120,7 @@
         var track = el('div', 'cv-fader-track', body);
         var fill = el('div', 'cv-fader-fill', track);
         var thumb = el('div', 'cv-fader-thumb', track);
+        var bubble = el('div', 'cv-fader-bubble', thumb);
         if (vertical && o.w >= 60) { addScale(body, 'cv-scale-right', min, max, ticks); }
         var value = null, dragging = false, startVal = 0, startPt = null;
         var sender = new Throttle(function (v) { ctx.conn.set(o.tag, o.attr, o.ch, v); });
@@ -129,6 +130,7 @@
             if (vertical) { thumb.style.bottom = (r * 100) + '%'; fill.style.height = (r * 100) + '%'; }
             else { thumb.style.left = (r * 100) + '%'; fill.style.width = (r * 100) + '%'; }
             node.setAttribute('data-value', fmt(value));
+            bubble.textContent = fmt(value);
         }
         function setLocal(v) {
             value = Math.round(clamp(v, min, max) * 10) / 10;
@@ -227,7 +229,7 @@
         var peak = el('div', 'cv-meter-peak', bar);
         if (vertical && o.w >= 36) {
             addScale(body, 'cv-scale-right', METER_MIN, METER_MAX,
-                scaleTicks(METER_MIN, METER_MAX, Math.max(3, Math.floor(o.h / 14)), [5, 9, 18, 25, 50]));
+                scaleTicks(METER_MIN, METER_MAX, Math.max(3, Math.floor(o.h / 14)), [5, 9, 18, 25, 50], true));
         }
         var label = el('div', 'cv-meter-value', node, '–');
         var value = null, peakVal = null, peakTime = 0, dirty = false;
@@ -315,6 +317,7 @@
         this.viewId = null;
         var self = this;
 
+        if (data.optimized) { addClass(root, 'is-optimized'); }
         this.stage = el('div', 'cv-stage', root);
         this.stage.style.width = data.width + 'px';
         this.stage.style.height = data.height + 'px';

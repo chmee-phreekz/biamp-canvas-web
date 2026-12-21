@@ -10,6 +10,11 @@ foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
 $themeSettings = Settings::load();
 Themes::handleQuery();
 $theme = Themes::current($themeSettings);
+// Optimierte Ansicht: Einstellung, für Vergleiche per ?optimize=0/1 übersteuerbar
+$optimize = !empty($themeSettings['optimizeUi']);
+if (isset($_GET['optimize'])) {
+    $optimize = $_GET['optimize'] === '1';
+}
 header('Content-Type: text/html; charset=utf-8');
 $v = '?v=4';
 ?><!DOCTYPE html>
@@ -38,6 +43,8 @@ $v = '?v=4';
 
 <script src="assets/js/tesira.js<?php echo $v; ?>"></script>
 <script src="assets/js/canvas.js<?php echo $v; ?>"></script>
+<script src="assets/js/optimize.js<?php echo $v; ?>"></script>
+<script>window.TESIRA_OPTIMIZE = <?php echo $optimize ? 'true' : 'false'; ?>;</script>
 <script>
 (function () {
     var conn = new TesiraConnection();
@@ -47,7 +54,7 @@ $v = '?v=4';
         statusEl.className = 'cv-status ' + (!open ? 'off' : (configured === false || !ok ? 'warn' : 'on'));
         statusEl.title = !open ? 'Brücke nicht erreichbar' : (configured === false ? 'Tesira-IP nicht eingestellt'
             : (ok ? 'Verbunden mit ' + host : 'Warte auf Tesira ' + (host || '')));
-        app.className = 'cv-root' + (open && ok ? '' : ' is-offline');
+        if (open && ok) { app.classList.remove('is-offline'); } else { app.classList.add('is-offline'); }
     });
 
     var xhr = new XMLHttpRequest();
@@ -67,6 +74,7 @@ $v = '?v=4';
             return;
         }
         msg.parentNode.removeChild(msg);
+        if (window.TESIRA_OPTIMIZE && window.CanvasOptimizer) { data = CanvasOptimizer.optimize(data); }
         window.canvasApp = new CanvasApp(app, data, conn);
     };
     xhr.onerror = function () { document.getElementById('message').textContent = 'Server nicht erreichbar.'; };
