@@ -5,7 +5,8 @@
  * Hauptschleife (stream_select) bedient.
  *
  * - beantwortet die Telnet-Optionsverhandlung (lehnt alles ab)
- * - schickt Befehle nacheinander (immer nur einer offen, FIFO)
+ * - schickt Befehle gestaffelt: bis zu $maxInFlight gleichzeitig offen, Antworten
+ *   kommen in derselben Reihenfolge zurück (FIFO)
  * - liefert Antworten (+OK / -ERR) an den jeweiligen Callback
  * - liefert Subscription-Meldungen ("! publishToken ...") an onPublish
  * - verbindet sich nach Abbruch selbst neu
@@ -21,7 +22,7 @@ class TesiraClient
     private $ready = false;          // Willkommensmeldung empfangen
     private $buffer = '';
     private $queue = [];             // wartende Befehle: [cmd, callback]
-    private $inFlight = null;        // [cmd, callback, sentAt]
+    private $inFlight = [];          // gesendet, Antwort offen: [cmd, callback, sentAt]
     private $nextConnectAt = 0;
     private $connectStartedAt = 0;
     private $lastActivity = 0;
@@ -30,6 +31,8 @@ class TesiraClient
     public $commandTimeout = 5.0;
     public $reconnectDelay = 3.0;
     public $keepAliveInterval = 30.0;
+    /** Befehle, die gleichzeitig unterwegs sein dürfen (TTP antwortet der Reihe nach) */
+    public $maxInFlight = 8;
 
     /** @var callable|null function(bool $connected) */
     public $onStatus = null;
@@ -120,8 +123,8 @@ class TesiraClient
         if ($this->stream && !$this->connecting && !$this->ready && $now - $this->connectStartedAt > 3) {
             $this->markReady();
         }
-        if ($this->inFlight && $now - $this->inFlight[2] > $this->commandTimeout) {
-            $this->log('Keine Antwort auf: ' . $this->inFlight[0]);
+        if ($this->inFlight && $now - $this->inFlight[0][2] > $this->commandTimeout) {
+            $this->log('Keine Antwort auf: ' . $this->inFlight[0][0]);
             $this->disconnect();
             return;
         }
@@ -210,12 +213,9 @@ class TesiraClient
         $this->nextConnectAt = microtime(true) + $this->reconnectDelay;
 
         // offene Befehle mit Fehler beenden
-        $pending = $this->queue;
-        if ($this->inFlight) {
-            array_unshift($pending, $this->inFlight);
-        }
+        $pending = array_merge($this->inFlight, $this->queue);
         $this->queue = [];
-        $this->inFlight = null;
+        $this->inFlight = [];
         foreach ($pending as $p) {
             if ($p[1]) {
                 call_user_func($p[1], false, null, 'nicht verbunden');
@@ -289,8 +289,7 @@ class TesiraClient
         if (strncmp($trim, '+OK', 3) === 0 || strncmp($trim, '-ERR', 4) === 0
             || strncmp($trim, '-CANNOT', 7) === 0 || strncmp($trim, '-GENERAL', 8) === 0) {
             $ok = ($first === '+');
-            $cur = $this->inFlight;
-            $this->inFlight = null;
+            $cur = array_shift($this->inFlight);
             if ($cur && $cur[1]) {
                 $value = $ok ? self::parseValue($trim) : null;
                 call_user_func($cur[1], $ok, $value, $trim);
@@ -328,16 +327,25 @@ class TesiraClient
 
     private function pump()
     {
-        if (!$this->ready || $this->inFlight || empty($this->queue) || !$this->stream) {
+        if (!$this->ready || !$this->stream) {
             return;
         }
-        $next = array_shift($this->queue);
-        $next[2] = microtime(true);
-        $this->inFlight = $next;
-        $ok = @fwrite($this->stream, $next[0] . "\n");
-        if ($ok === false) {
+        $out = '';
+        while ($this->queue && count($this->inFlight) < $this->maxInFlight) {
+            $next = array_shift($this->queue);
+            $next[2] = microtime(true);
+            $this->inFlight[] = $next;
+            $out .= $next[0] . "\n";
+        }
+        if ($out !== '' && @fwrite($this->stream, $out) === false) {
             $this->disconnect();
         }
+    }
+
+    /** Anzahl wartender + offener Befehle (für Statistik/Tests) */
+    public function pendingCount()
+    {
+        return count($this->queue) + count($this->inFlight);
     }
 
     /**

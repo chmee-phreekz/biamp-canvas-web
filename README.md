@@ -211,3 +211,17 @@ schickt beliebige Befehle, z. B. `Pemb_BG_Lvl get level 1`.
 ## Protokoll Browser ↔ Brücke
 
 JSON über WebSocket, siehe Kopf von `bridge/server.php`.
+
+### Wie die Brücke Werte lädt
+
+- **Gebündelt:** Kanäle eines mehrkanaligen Blocks (Level, Mute, Meter, Eingänge …) laufen
+  über ein einziges Abo `levels` bzw. `mutes` statt über eines je Kanal. Kennt ein Block das
+  Sammel-Attribut nicht, abonniert die Brücke die Kanäle automatisch einzeln.
+- **Gleichzeitig:** bis zu 8 TTP-Befehle sind gleichzeitig unterwegs (der Tesira antwortet
+  der Reihe nach), statt auf jede Antwort zu warten.
+- **Vorab:** Gleich nach dem Start abonniert die Brücke alle bedienbaren Werte der aktiven
+  Oberfläche (inkl. aller Kreuzungspunkte, ohne Meter) und hält sie aktuell. Jede Seite
+  erscheint dadurch sofort mit Werten, auch die Matrix-Mixer. Für Kreuzungspunkte gibt es im
+  TTP kein Sammel-Attribut, sie werden deshalb einmal im Hintergrund einzeln abonniert.
+- **Nachlauf:** Abos, die kein Browser mehr braucht (z. B. Meter nach einem Seitenwechsel),
+  bleiben 20 s bestehen, damit der Rückweg sofort Werte hat.

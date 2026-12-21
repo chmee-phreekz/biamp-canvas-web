@@ -6,7 +6,10 @@
  *
  * Kann: Telnet-Optionsverhandlung, Echo, get/set/increment/decrement/toggle,
  * subscribe/unsubscribe (Meter-Attribute liefern zufällige Pegel),
+ * Sammel-Attribute levels/mutes (Liste aller Kanäle, wie Level-/Mute-/Meter-Blöcke),
  * DEVICE get version. Unbekannte Blöcke werden automatisch angelegt.
+ *   SIM_NO_GROUP=1  levels/mutes ablehnen (-ERR), um die Einzel-Abos zu testen
+ *   SIM_LOG=1       jeden empfangenen Befehl ausgeben
  */
 
 $listen = isset($argv[1]) ? $argv[1] : '0.0.0.0:2323';
@@ -44,6 +47,9 @@ function isMeter($tag, $attr)
 
 function fmt($v)
 {
+    if (is_array($v)) {
+        return '[' . implode(' ', array_map('fmt', $v)) . ']';
+    }
     if (is_bool($v)) {
         return $v ? 'true' : 'false';
     }
@@ -80,6 +86,31 @@ function tokenize($line)
     return $out;
 }
 
+const GROUP = ['levels' => 'level', 'mutes' => 'mute'];
+
+/** Liste aller Kanäle eines Blocks (mind. 8, sonst höchster bekannter Kanal). */
+function groupValue($tag, $attr)
+{
+    global $state;
+    $base = GROUP[$attr];
+    $n = 32;
+    foreach (array_keys($state) as $k) {
+        $p = explode('|', $k);
+        if ($p[0] === $tag && $p[1] === $base && ctype_digit($p[2])) {
+            $n = max($n, (int)$p[2]);
+        }
+    }
+    $out = [];
+    for ($i = 1; $i <= $n; $i++) {
+        $k = "$tag|$base|$i";
+        if (isMeter($tag, $base)) {
+            $state[$k] = meterValue();
+        }
+        $out[] = array_key_exists($k, $state) ? $state[$k] : defaults($tag, $base);
+    }
+    return $out;
+}
+
 function publish($token, $v)
 {
     return '! "publishToken":"' . $token . '" "value":' . fmt($v) . "\r\n";
@@ -111,9 +142,18 @@ function handle($id, $line)
     }
     $attr = isset($p[2]) ? $p[2] : '';
     $rest = array_slice($p, 3);
+    if (getenv('SIM_LOG')) {
+        echo "CMD $line\n";
+    }
+    if (isset(GROUP[$attr]) && getenv('SIM_NO_GROUP')) {
+        return $out . "-ERR address not found: {\"attribute\":\"$attr\"}\r\n";
+    }
 
     switch ($cmd) {
         case 'get':
+            if (isset(GROUP[$attr])) {
+                return $out . '+OK "value":' . fmt(groupValue($tag, $attr)) . "\r\n";
+            }
             $idx = implode(' ', array_filter($rest, 'is_numeric'));
             $key = "$tag|$attr|$idx";
             if (!array_key_exists($key, $state)) {
@@ -170,6 +210,11 @@ function handle($id, $line)
             $idx = implode(' ', $nums);
             $key = "$tag|$attr|$idx";
             $meter = isMeter($tag, $attr);
+            if (isset(GROUP[$attr])) {
+                $c['subs'][$token] = ['key' => $key, 'rate' => max(20, $rate) / 1000, 'next' => 0,
+                    'meter' => $meter, 'group' => [$tag, $attr]];
+                return $out . "+OK\r\n" . publish($token, groupValue($tag, $attr));
+            }
             if (!array_key_exists($key, $state)) {
                 $state[$key] = $meter ? meterValue() : defaults($tag, $attr);
             }
@@ -190,8 +235,16 @@ function notify($key)
     global $clients, $state;
     foreach ($clients as $id => $c) {
         foreach ($c['subs'] as $token => $s) {
-            if ($s['key'] === $key && !$s['meter']) {
+            if ($s['meter']) {
+                continue;
+            }
+            if ($s['key'] === $key) {
                 @fwrite($c['stream'], publish($token, $state[$key]));
+            } elseif (!empty($s['group'])) {
+                $p = explode('|', $key);
+                if ($p[0] === $s['group'][0] && $p[1] === GROUP[$s['group'][1]]) {
+                    @fwrite($c['stream'], publish($token, groupValue($s['group'][0], $s['group'][1])));
+                }
             }
         }
     }
@@ -252,6 +305,10 @@ while (true) {
         foreach ($c['subs'] as $token => $sub) {
             if ($sub['meter'] && $now >= $sub['next']) {
                 $clients[$id]['subs'][$token]['next'] = $now + $sub['rate'];
+                if (!empty($sub['group'])) {
+                    @fwrite($c['stream'], publish($token, groupValue($sub['group'][0], $sub['group'][1])));
+                    continue;
+                }
                 $state[$sub['key']] = meterValue();
                 @fwrite($c['stream'], publish($token, $state[$sub['key']]));
             }
