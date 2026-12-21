@@ -99,8 +99,13 @@
         view.scale = s;
     }
 
-    function optimize(input) {
+    /**
+     * opts.aspect (optional): Höhe/Breite des Bildschirms. Die Bühne bekommt dann
+     * dieses Seitenverhältnis (Breite bleibt), damit die Seite den Bildschirm füllt.
+     */
+    function optimize(input, opts) {
         var data = copy(input);
+        opts = opts || {};
         var keep = {}, views = [], i, j;
 
         for (i = 0; i < data.views.length; i++) {
@@ -112,12 +117,16 @@
         }
         if (!views.length) { return data; }
         data.views = views;
+        var frameRef = { width: data.width, height: data.height };
+        if (opts.aspect > 0) {
+            data.height = Math.max(600, Math.min(4000, Math.round(data.width * opts.aspect)));
+        }
 
         for (i = 0; i < views.length; i++) {
             var list = [];
             for (j = 0; j < views[i].objects.length; j++) {
                 var o = views[i].objects[j];
-                if (isFullFrame(o, data)) { continue; }
+                if (isFullFrame(o, frameRef)) { continue; }
                 if (o.t === 'pager' && o.pages) {
                     o.pages = o.pages.filter(function (p) { return keep[p.id]; });
                     o.x = 0; o.w = data.width;

@@ -308,27 +308,30 @@
 
     /* ------------------------------------------------------------------ */
 
-    function CanvasApp(root, data, conn) {
+    /**
+     * opts.mode: 'fit'   ganze Seite sichtbar (Ränder möglich)
+     *            'width' Breite füllen, senkrecht scrollen
+     * opts.maxScale: größte Vergrößerung (Standard 2)
+     */
+    function CanvasApp(root, data, conn, opts) {
         this.root = root;
-        this.data = data;
         this.conn = conn;
+        this.opts = opts || {};
         this.cleanup = [];
         this.frameFns = [];
         this.viewId = null;
         var self = this;
 
-        if (data.optimized) { addClass(root, 'is-optimized'); }
         this.stage = el('div', 'cv-stage', root);
-        this.stage.style.width = data.width + 'px';
-        this.stage.style.height = data.height + 'px';
-        root.style.setProperty('--f-stage-bg', data.background || '');
+        this.setData(data, true);
 
-        function fit() {
-            var s = Math.min(root.clientWidth / data.width, root.clientHeight / data.height);
-            self.stage.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
-        }
-        window.addEventListener('resize', fit);
-        fit();
+        var timer = null;
+        window.addEventListener('resize', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                if (self.opts.onResize) { self.opts.onResize(); } else { self.fit(); }
+            }, 120);
+        });
 
         var raf = global.requestAnimationFrame || function (f) { return setTimeout(f, 40); };
         function loop() {
@@ -342,15 +345,51 @@
             if (id !== null && id !== self.viewId) { self.showView(id); }
         });
         var start = this.viewFromHash();
-        if (start === null || !this.findView(start)) {
-            // erste View mit Inhalt (Main ist oft leer)
-            start = data.views.length ? data.views[0].id : null;
-            for (var i = 0; i < data.views.length; i++) {
-                if (data.views[i].objects.length > 2) { start = data.views[i].id; break; }
-            }
-        }
+        if (start === null || !this.findView(start)) { start = this.firstView(); }
         if (start !== null) { this.showView(start); }
     }
+
+    CanvasApp.prototype.firstView = function () {
+        var views = this.data.views;
+        for (var i = 0; i < views.length; i++) {
+            if (views[i].objects.length > 2) { return views[i].id; }   // Main ist oft leer
+        }
+        return views.length ? views[0].id : null;
+    };
+
+    /** Neue Daten (z. B. optimiert/original) übernehmen, aktuelle Seite bleibt. */
+    CanvasApp.prototype.setData = function (data, initial) {
+        this.data = data;
+        toggleClass(this.root, 'is-optimized', !!data.optimized);
+        this.stage.style.width = data.width + 'px';
+        this.stage.style.height = data.height + 'px';
+        this.root.style.setProperty('--f-stage-bg', data.background || '');
+        this.fit();
+        if (!initial) {
+            var id = this.findView(this.viewId) ? this.viewId : this.firstView();
+            if (id !== null) { this.showView(id); }
+        }
+    };
+
+    CanvasApp.prototype.setMode = function (mode) {
+        this.opts.mode = mode;
+        this.fit();
+    };
+
+    CanvasApp.prototype.fit = function () {
+        var rw = this.root.clientWidth, rh = this.root.clientHeight, d = this.data;
+        var max = this.opts.maxScale || 2;
+        var width = this.opts.mode === 'width';
+        var s = width ? rw / d.width : Math.min(rw / d.width, rh / d.height);
+        s = Math.min(s, max);
+        var left = Math.max(0, (rw - d.width * s) / 2);
+        var top = width ? 0 : Math.max(0, (rh - d.height * s) / 2);
+        this.stage.style.left = left + 'px';
+        this.stage.style.top = top + 'px';
+        this.stage.style.transform = 'scale(' + s + ')';
+        toggleClass(this.root, 'is-scroll', width && d.height * s > rh + 1);
+        this.scale = s;
+    };
 
     CanvasApp.prototype.viewFromHash = function () {
         var m = /view=(\d+)/.exec(location.hash);
@@ -378,6 +417,7 @@
             else { location.hash = 'view=' + id; }
         }
         document.title = view.name + ' – Tesira Web';
+        if (this.opts.onView) { this.opts.onView(view); }
 
         var self = this;
         var ctx = {
