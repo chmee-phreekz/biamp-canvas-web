@@ -77,3 +77,17 @@ button:active { background: #4b5566; }
     margin: 10px 0 0; height: 180px; overflow: auto; background: #121417; padding: 8px;
     font-size: 12px; border-radius: 4px; white-space: pre-wrap;
 }
+
+.topbar { gap: 16px; }
+.nav { display: flex; gap: 4px; flex: 1; }
+.nav a { color: #aab; text-decoration: none; padding: 5px 10px; border-radius: 4px; font-size: 14px; }
+.nav a.current, .nav a:hover { background: #262a30; color: #fff; }
+.status a { color: inherit; }
+.settings { display: flex; flex-direction: column; gap: 14px; max-width: 420px; }
+.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #aab; }
+.settings label.check { flex-direction: row; align-items: center; gap: 8px; color: #e6e6e6; }
+.hint { font-size: 12px; color: #778; }
+.field-err { font-size: 12px; color: #ff8a80; }
+.notice { padding: 8px 12px; border-radius: 4px; font-size: 14px; }
+.notice.ok { background: #1f4f30; }
+.notice.err { background: #5a1f1f; }

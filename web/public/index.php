@@ -1,7 +1,7 @@
 <?php
 // Testseite für Schritt 1: Fader, Mute und Meter per Instance Tag.
 header('Content-Type: text/html; charset=utf-8');
-$v = '?v=1';
+$v = '?v=2';
 ?><!DOCTYPE html>
 <html lang="de">
 <head>
@@ -13,6 +13,10 @@ $v = '?v=1';
 <body>
 <header class="topbar">
     <h1>Tesira Web</h1>
+    <nav class="nav">
+        <a href="index.php" class="current">Testseite</a>
+        <a href="settings.php">Einstellungen</a>
+    </nav>
     <div id="status" class="status off">Keine Verbindung</div>
 </header>
 
@@ -60,6 +64,8 @@ $v = '?v=1';
 
 <script src="assets/js/tesira.js<?php echo $v; ?>"></script>
 <script src="assets/js/controls.js<?php echo $v; ?>"></script>
+<script>window.TESIRA_PAGE_HAS_CONNECTION = true;</script>
+<script src="assets/js/status.js<?php echo $v; ?>"></script>
 <script src="assets/js/test.js<?php echo $v; ?>"></script>
 </body>
 </html>

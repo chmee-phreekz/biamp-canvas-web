@@ -76,6 +76,7 @@
         var i;
         if (msg.type === 'status') {
             this.tesiraConnected = !!msg.connected;
+            this.configured = msg.configured !== false;
             this.host = msg.host;
             this.emitStatus();
         } else if (msg.type === 'value') {
@@ -101,13 +102,13 @@
 
     TesiraConnection.prototype.emitStatus = function () {
         for (var i = 0; i < this.statusListeners.length; i++) {
-            this.statusListeners[i](this.open, this.tesiraConnected, this.host);
+            this.statusListeners[i](this.open, this.tesiraConnected, this.host, this.configured);
         }
     };
 
     TesiraConnection.prototype.onStatus = function (fn) {
         this.statusListeners.push(fn);
-        fn(this.open, this.tesiraConnected, this.host);
+        fn(this.open, this.tesiraConnected, this.host, this.configured);
     };
 
     TesiraConnection.prototype.onError = function (fn) {
