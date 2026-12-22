@@ -73,6 +73,12 @@ $themeSettings = $saved || !$_POST ? Settings::load() : $values;
         </nav>
     </section>
 
+    <section class="card" id="disclaimer">
+        <h2><?php echo t('Inoffizielles Projekt'); ?></h2>
+        <p><?php echo t('Tesira Web ist ein privates Nebenprojekt. Es ist unabhängig entstanden und steht in keiner Verbindung zu Biamp; es wird von Biamp weder unterstützt noch geprüft oder empfohlen.'); ?></p>
+        <p class="hint"><?php echo t('„Biamp“, „Tesira“, „Biamp Canvas“ und das Biamp-Logo sind Marken bzw. Eigentum ihrer jeweiligen Inhaber und dienen hier nur als Hinweis auf die Kompatibilität.'); ?></p>
+    </section>
+
     <section class="card">
         <h2><?php echo t('Einstellungen'); ?></h2>
         <?php if ($saved): ?>
