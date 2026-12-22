@@ -7,6 +7,11 @@ single Docker container, no frameworks.
 
 Tested with Tesira SERVER-IO, firmware 5.7.
 
+> **Unofficial project.** Tesira Web is a private side project. It is independent and is not
+> affiliated with, endorsed, sponsored or supported by Biamp. "Biamp", "Tesira", "Biamp Canvas"
+> and the Biamp logo are trademarks or property of their respective owners and are used here
+> only to indicate compatibility.
+
 > There is no login. Anyone who can reach the page can control the Tesira, so run it on a
 > trusted local network only.
 
@@ -74,7 +79,7 @@ Telnet (TTP, port 23) must be enabled on the Tesira. Create a `docker-compose.ym
 ```yaml
 services:
   tesira-web:
-    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.5
+    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.6
     container_name: tesira-web
     ports:
       - "8080:80"

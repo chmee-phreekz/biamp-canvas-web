@@ -272,6 +272,8 @@ button.cv-menu { border: 0; cursor: pointer; font: inherit; }
     border-bottom: 1px solid var(--edge, #333); font-family: var(--font, Tahoma, sans-serif); font-size: 13px; }
 .has-header .cv-header { display: flex; }
 .has-header .cv-toolbar { display: none; }
+.logo { flex: none; line-height: 0; }
+.logo img { display: block; width: 28px; height: 28px; }
 .cv-h-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
 .cv-h-version { font-size: 11px; opacity: .55; margin-left: -8px; }
 @media (max-width: 640px) { .cv-h-version { display: none; } }

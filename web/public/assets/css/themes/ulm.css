@@ -110,10 +110,6 @@
 .card { border-top: 5px solid var(--fg); padding: 16px 18px; }
 .card h2 { border-left: 4px solid var(--accent); padding-left: 10px; line-height: 1.1; }
 .frame { border-top: 5px solid var(--fg); }
-.topbar h1::before {
-    content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .45em;
-    border-radius: 50%; background: var(--signal); vertical-align: .02em;
-}
 main button:hover { background: #eef3f5; }
 main .toggle.on:hover { background: var(--signal); }
 

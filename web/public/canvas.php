@@ -103,6 +103,8 @@ $v = '?v=' . rawurlencode(Version::get());
 </head>
 <body>
 <header class="topbar">
+    <?php echo Themes::logoHtml($v, 'index.php'); ?>
+
     <h1>Tesira Web <small class="version" title="Version"><?php echo htmlspecialchars(Version::label(), ENT_QUOTES, 'UTF-8'); ?></small></h1>
     <nav class="nav">
         <a href="index.php"><?php echo t('Bedienung'); ?></a>

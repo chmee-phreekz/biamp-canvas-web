@@ -23,6 +23,7 @@ $canvas = isset($_GET['canvas']) && is_string($_GET['canvas']) ? $_GET['canvas']
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Editor – Tesira Web</title>
+<?php echo Themes::iconTags($v); ?>
 <link rel="stylesheet" href="assets/fonts/fonts.css<?php echo $v; ?>">
 <link rel="stylesheet" href="assets/css/canvas.css<?php echo $v; ?>">
 <?php if ($theme): ?>
@@ -33,6 +34,8 @@ $canvas = isset($_GET['canvas']) && is_string($_GET['canvas']) ? $_GET['canvas']
 </head>
 <body data-name="<?php echo $h($name); ?>" data-canvas="<?php echo $h($canvas); ?>">
 <header class="bar">
+    <?php echo Themes::logoHtml($v, 'index.php'); ?>
+
     <a class="back" href="canvas.php" title="<?php echo t('Zurück zu den Dateien'); ?>" aria-label="<?php echo t('Zurück zu den Dateien'); ?>">‹</a>
     <h1>Editor</h1>
     <select id="layout" aria-label="<?php echo t('Oberfläche'); ?>"></select>
