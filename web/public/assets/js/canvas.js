@@ -7,7 +7,7 @@
 (function (global) {
     'use strict';
 
-    var METER_MIN = -64, METER_MAX = 36;
+    var METER_LOW = -64, METER_HIGH = 36;
 
     function el(tag, cls, parent, text) {
         var e = document.createElement(tag);
@@ -120,6 +120,7 @@
         var track = el('div', 'cv-fader-track', body);
         var fill = el('div', 'cv-fader-fill', track);
         var thumb = el('div', 'cv-fader-thumb', track);
+        if (vertical && o.w < 52) { thumb.style.setProperty('--t-thumb-w', Math.max(14, Math.min(ctx.optimized ? 48 : 15, o.w - 6)) + 'px'); }
         var bubble = el('div', 'cv-fader-bubble', thumb);
         if (vertical && o.w >= 60 && !ctx.optimized) { addScale(body, 'cv-scale-right', min, max, ticks); }
         var value = null, dragging = false, startVal = 0, startPt = null;
@@ -177,12 +178,17 @@
         return ctx.bind(o, function (v) { state = (v === true || v === 'true' || v === 1); render(); });
     };
 
-    /* Taster: ruft ein Preset auf (o.preset = ID); ohne Zuordnung ohne Funktion */
+    /* Taster: ruft ein Preset auf (o.preset = ID oder o.presetName); ohne Zuordnung ohne Funktion */
     builders.button = function (o, node, ctx) {
         el('span', 'cv-label', node, o.cap || '');
         var preset = parseInt(o.preset, 10);
-        if (preset > 0) {
-            var timer = null;
+        if (preset > 0 || o.presetName) {
+            var timer = null, cmd = 'DEVICE recallPreset ' + preset;
+            if (!(preset > 0)) {
+                // aus der Canvas-Datei: Name statt ID (die IDs dort weichen von denen im Tesira ab)
+                preset = String(o.presetName);
+                cmd = 'DEVICE recallPresetByName "' + preset.replace(/["\\\r\n]/g, '') + '"';
+            }
             node.setAttribute('role', 'button');
             node.title = 'Preset ' + preset;
             node.addEventListener('click', function () {
@@ -190,7 +196,7 @@
                 addClass(node, 'is-on');
                 clearTimeout(timer);
                 timer = setTimeout(function () { removeClass(node, 'is-on'); }, 700);
-                ctx.conn.raw('DEVICE recallPreset ' + preset, function (ok, value, line) {
+                ctx.conn.raw(cmd, function (ok, value, line) {
                     toggleClass(node, 'is-error', !ok);
                     node.title = ok ? 'Preset ' + preset : 'Preset ' + preset + ': ' + (line || tr('nicht ausgeführt'));
                 });
@@ -205,15 +211,16 @@
     function numberField(o, node, ctx, spin) {
         var min = typeof o.min === 'number' ? o.min : -100;
         var max = typeof o.max === 'number' ? o.max : 12;
+        var step = o.step || 1, digits = max - min >= 1000 ? 0 : 1;
         var input = el('input', 'cv-edit-input', node);
         input.type = 'text';
         input.setAttribute('inputmode', 'decimal');
         input.setAttribute('autocomplete', 'off');
         var value = null, editing = false;
-        function render() { if (!editing) { input.value = fmt(value); } }
+        function render() { if (!editing) { input.value = fmt(value, digits && value !== null && Math.abs(value) >= 1000 ? 0 : digits); } }
         function commit(v) {
             if (isNaN(v)) { render(); return; }
-            value = Math.round(clamp(v, min, max) * 10) / 10;
+            value = Math.round(clamp(step > 1 ? Math.round(v / step) * step : v, min, max) * 10) / 10;
             render();
             ctx.conn.set(o.tag, o.attr, o.ch, value);
         }
@@ -227,8 +234,8 @@
             var up = el('button', 'cv-spin cv-spin-up', node, '▲');
             var down = el('button', 'cv-spin cv-spin-down', node, '▼');
             up.type = down.type = 'button';
-            up.addEventListener('click', function () { commit((value === null ? min : value) + 1); });
-            down.addEventListener('click', function () { commit((value === null ? min : value) - 1); });
+            up.addEventListener('click', function () { commit((value === null ? min : value) + step); });
+            down.addEventListener('click', function () { commit((value === null ? min : value) - step); });
         }
         render();
         return ctx.bind(o, function (v) { if (typeof v === 'number') { value = v; render(); } });
@@ -238,6 +245,8 @@
 
     /* Pegelanzeige */
     builders.meter = function (o, node, ctx) {
+        // Eigener Bereich, z. B. Absenkung eines Levelers (gainReduction): -30 bis 0 dB
+        var METER_MIN = typeof o.min === 'number' ? o.min : METER_LOW, METER_MAX = typeof o.max === 'number' ? o.max : METER_HIGH;
         var vertical = o.h >= o.w;
         addClass(node, vertical ? 'is-vertical' : 'is-horizontal');
         var body = el('div', 'cv-meter-body', node);
@@ -367,15 +376,30 @@
                             show(cell, state);
                             ctx.conn.set(o.tag, o.attr, idx, state);
                         });
-                        unsubs.push(ctx.bind({ tag: o.tag, attr: o.attr, ch: idx }, function (v) {
+                        unsubs.push(ctx.bind({ tag: o.tag, attr: o.attr, ch: idx, poll: o.poll }, function (v) {
                             state = isOn(v);
                             show(cell, state);
                         }));
-                    })(cells[r][c], (r + 1) + ' ' + (c + 1));
+                    })(cells[r][c], mx.mode === 'auto' ? String(r + 1) : (r + 1) + ' ' + (c + 1));
                 }
             }
         }
         return function () { for (var i = 0; i < unsubs.length; i++) { unsubs[i](); } };
+    };
+
+    /* LED: Signal vorhanden, Übersteuerung, Begrenzer aktiv */
+    builders.lamp = function (o, node, ctx) {
+        el('span', 'cv-lamp-dot', node);
+        if (o.attr === 'peak' || o.attr === 'activeLED') { addClass(node, 'is-alert'); }
+        if (o.cap) { el('span', 'cv-label', node, o.cap); }
+        return ctx.bind(o, function (v) { toggleClass(node, 'is-on', v === true || v === 'true' || v === 1); });
+    };
+
+    /* Im Tesira Text Protocol nicht erreichbar (z. B. Threshold des Kompressors): nur Platzhalter */
+    builders.na = function (o, node) {
+        el('span', 'cv-label', node, o.cap || '–');
+        addClass(node, 'is-na');
+        return null;
     };
 
     builders.static = function (o, node) {
@@ -471,11 +495,15 @@
 
     CanvasApp.prototype.fit = function () {
         var rw = this.root.clientWidth, rh = this.root.clientHeight;
-        var d = { width: this.data.width, height: parseFloat(this.stage.style.height) || this.data.height };
+        var d = { width: parseFloat(this.stage.style.width) || this.data.width, height: parseFloat(this.stage.style.height) || this.data.height };
         var max = this.opts.maxScale || 2;
         var width = this.opts.mode === 'width';
         var s = width ? rw / d.width : Math.min(rw / d.width, rh / d.height);
+        // Seite ohne Rahmen, viel breiter als die Fläche: Höhe füllen und waagerecht scrollen
+        var wide = !width && d.width > this.data.width * 1.5;
+        if (wide) { s = rh / d.height; }
         s = Math.min(s, max);
+        toggleClass(this.root, 'is-scroll-x', wide);
         var left = Math.max(0, (rw - d.width * s) / 2);
         var top = width ? 0 : Math.max(0, (rh - d.height * s) / 2);
         this.stage.style.left = left + 'px';
@@ -520,15 +548,17 @@
             showView: function (vid) { self.showView(vid); },
             optimized: !!this.data.optimized,
             onFrame: function (fn) { self.frameFns.push(fn); },
-            bind: function (o, fn, meter) {
+            bind: function (o, fn) {
                 if (!o.tag || !o.attr) { return function () {}; }
-                return self.conn.subscribe(o.tag, o.attr, o.ch === undefined ? '' : o.ch, fn, meter ? undefined : undefined);
+                return self.conn.subscribe(o.tag, o.attr, o.ch === undefined ? '' : o.ch, fn, undefined, o.poll);
             }
         };
 
-        // Seiten können unterschiedlich hoch sein (umgebrochene Ansicht)
-        var vh = view.height || this.data.height;
-        if (this.stage.style.height !== vh + 'px') { this.stage.style.height = vh + 'px'; this.fit(); }
+        // Seiten können unterschiedlich groß sein (umgebrochene Ansicht, Seite ohne Rahmen)
+        var vh = (view.height || this.data.height) + 'px', vw = (view.width || this.data.width) + 'px';
+        if (this.stage.style.height !== vh || this.stage.style.width !== vw) {
+            this.stage.style.height = vh; this.stage.style.width = vw; this.fit();
+        }
 
         var layer = el('div', 'cv-view', this.stage);
         layer.setAttribute('data-view', view.name);
@@ -551,13 +581,15 @@
         var n = view.objects.length;
         for (i = 0; i < n; i++) {
             var o = view.objects[i];
-            var b = builders[o.t];
+            var b = o.na ? builders.na : builders[o.t];
             if (!b) { continue; }
             var node = el('div', 'cv cv-' + o.t, layer);
-            node.style.left = o.x + 'px';
-            node.style.top = o.y + 'px';
-            node.style.width = o.w + 'px';
-            node.style.height = o.h + 'px';
+            // Schalter und Felder in Karten: ringsum etwas Abstand innerhalb ihrer Fläche
+            var pad = o.card && /^(toggle|button|edit|editspin)$/.test(o.t) ? Math.min(4, o.w * 0.04, o.h * 0.08) : 0;
+            node.style.left = o.x + pad + 'px';
+            node.style.top = o.y + pad + 'px';
+            node.style.width = o.w - 2 * pad + 'px';
+            node.style.height = o.h - 2 * pad + 'px';
             node.style.zIndex = n - i; // frühere Objekte liegen oben
             if (o.font) {
                 node.style.setProperty('--f-size', o.font.s + 'px');
@@ -565,6 +597,9 @@
             }
             if (o.angle === 270 || o.angle === 90) { addClass(node, 'is-vertical-text'); }
             if (o.style) { addClass(node, 'is-style-' + o.style); }
+            // Kanalname hinter einem Meter gehört nach oben, einzeilige Beschriftung nicht umbrechen
+            if (o.t === 'static' && !o.angle && o.h > 3 * o.w) { addClass(node, 'is-style-4'); }
+            if (o.t === 'group' && !o.angle && o.font && o.h < 2.4 * o.font.s) { addClass(node, 'is-oneline'); }
             if (o.col) {
                 for (var k in o.col) {
                     if (o.col.hasOwnProperty(k) && o.col[k]) { node.style.setProperty('--f-' + k, o.col[k]); }
@@ -574,10 +609,31 @@
             if (o.attr === 'mute') { addClass(node, 'is-mute'); }
             if (o.tag) { node.setAttribute('data-tag', o.tag + (o.ch ? ' ' + o.ch : '')); }
             node.title = o.tag ? o.tag + (o.attr ? ' ' + o.attr : '') + (o.ch ? ' ' + o.ch : '') : '';
+            if (o.na) { node.title = (o.tag ? o.tag + ': ' : '') + tr('im Tesira Text Protocol nicht verfügbar'); }
             var c = b(o, node, ctx);
             if (typeof c === 'function') { this.cleanup.push(c); }
         }
+        if (ctx.optimized) {
+            fitLabels(layer);
+            // Schrift des Designs kann später geladen sein und breiter ausfallen
+            if (document.fonts && document.fonts.ready) { document.fonts.ready.then(function () { fitLabels(layer); }); }
+        }
     };
 
+    /* Optimierte Ansicht: Beschriftung, die breiter als ihr Feld ist, verkleinern (höchstens auf 55 %) */
+    function fitLabels(layer) {
+        var labels = layer.querySelectorAll('.cv:not(.is-vertical-text) > .cv-label'), todo = [], i;
+        for (i = 0; i < labels.length; i++) { labels[i].parentNode.style.fontSize = ''; }
+        for (i = 0; i < labels.length; i++) {
+            var node = labels[i].parentNode, w = node.clientWidth, need = labels[i].scrollWidth;
+            if (w > 0 && need > w) {
+                todo.push([node, parseFloat(window.getComputedStyle(node).fontSize) * Math.max(0.55, w / need * 0.97)]);
+            }
+        }
+        for (i = 0; i < todo.length; i++) { todo[i][0].style.fontSize = todo[i][1] + 'px'; }
+    }
+
+    CanvasApp.builders = builders;   // canvas-graph.js ergänzt die Kurven
+    CanvasApp.el = el;
     global.CanvasApp = CanvasApp;
 })(window);

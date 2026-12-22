@@ -15,13 +15,13 @@ var $=function(s){return document.querySelector(s)};
 function el(t,c,p,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(p)p.appendChild(e);return e}
 
 /* ---- Module ---- */
-var ICON={level:'M12 3v18M7 9h10v5H7z',select:'M4 6h11M4 12h11M4 18h11M19 6h.1M19 12h.1M19 18h.1',meter:'M6 20V9M12 20V4M18 20v-7',matrix:'M4 4h16v16H4zM4 12h16M12 4v16',preset:'M4 7h16v10H4zM9 12h6',other:'M5 5h14v14H5z'};
+var ICON={level:'M12 3v18M7 9h10v5H7z',select:'M4 6h11M4 12h11M4 18h11M19 6h.1M19 12h.1M19 18h.1',meter:'M6 20V9M12 20V4M18 20v-7',matrix:'M4 4h16v16H4zM4 12h16M12 4v16',preset:'M4 7h16v10H4zM9 12h6',params:'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',other:'M5 5h14v14H5z'};
 var MODS=[],byTag={};
 function setModules(list){MODS=T.prepare(list||[]);byTag=Object.create(null);MODS.forEach(function(m){byTag[m.tag]=m});open=Object.create(null)}
 /** Modul eines Panels; fehlt es in der Tesira-Datei, gilt der gespeicherte Stand */
 function modOf(p){var m=byTag[p.tag];return m&&m.kind===p.mod.kind?m:p.mod}
 function lost(p){return MODS.length>0&&modOf(p)===p.mod}
-function snapshot(m){var o={};['tag','type','kind','label','stereo','mixer','channels','sources','inputs','outputs','presets','min','max'].forEach(function(k){if(m[k]!==undefined)o[k]=m[k]});return o}
+function snapshot(m){var o={};['tag','type','kind','label','stereo','mixer','channels','sources','inputs','outputs','presets','min','max','bands','high'].forEach(function(k){if(m[k]!==undefined)o[k]=m[k]});return o}
 
 /* ---- Zustand ---- */
 var S={grid:128,snap:true,run:false,page:1,sel:null,next:1,pages:[{id:1,name:tr('Seite {0}',1),panels:[]}],name:'',rev:'',tesira:'',dirty:false,view:'name'},undo=[],open={};
@@ -32,12 +32,35 @@ function doUndo(){if(!undo.length)return;var u=JSON.parse(undo.pop());S.page=u.p
 
 /* ---- Größen ---- */
 function up(v,g){return Math.ceil(v/g-0.001)*g}
-function chans(p){var m=modOf(p),c=(p.ch||[]).filter(function(i){return i<=m.channels.length});return c.length?c:(m.stereo?[1]:m.channels.map(function(_,i){return i+1}))}
+function chans(p){var m=modOf(p),c=(p.ch||[]).filter(function(i){return i<=m.channels.length});if(m.kind==='params'&&!c.length)return m.channels.slice(0,16).map(function(_,i){return i+1});
+  return c.length?c:(m.stereo?[1]:m.channels.map(function(_,i){return i+1}))}
 function minSize(p){var s=minRaw(p);return{w:Math.min(W,s.w),h:Math.min(H-TOP,s.h)}}
+/* ---- Felder aus Einzelteilen (kind "params", Aufbau aus modules.js) ---- */
+var PH={toggle:46,editspin:58,lamp:30,fader:170,meter:150},GRAPH=170;
+function specOf(p){var m=modOf(p);return T.spec(m,m.channels?chans(p):[])}
+function colW(c){return c.items.some(function(i){return i.t==='editspin'})?124:c.items.length===1&&c.items[0].t==='meter'?62:84}
+function specSize(p){var s=specOf(p),w=0,h=0,title=s.cols.some(function(c){return c.title});
+  s.cols.forEach(function(c){w+=colW(c);var a=0;c.items.forEach(function(i){a+=PH[i.t]});h=Math.max(h,a)});
+  return{w:Math.max(w,s.eq?320:100)+28,h:HEAD+GAP+14+(title?22:0)+h+(s.eq?GRAPH:0)}}
+function buildSpec(p,m,add,ix,iy,iw,ih){var s=specOf(p),title=s.cols.some(function(c){return c.title}),sum=0,x=ix;
+  if(s.eq){var need=specSize(p).h-HEAD-GAP-14-GRAPH,gh=Math.max(60,ih-need);
+    if(s.cols.some(function(c){return c.items.some(function(i){return i.t==='fader'})}))gh=Math.max(60,Math.min(gh,ih*.45));
+    add({t:'graph',eq:s.eq,tag:m.tag,poll:true},ix+4,iy,iw-8,gh-8,11);iy+=gh;ih-=gh}
+  s.cols.forEach(function(c){sum+=colW(c)});
+  s.cols.forEach(function(c){var w=colW(c)/sum*iw,y=iy,flex=0,fix=0,h;
+    if(title){add({t:'static',cap:c.title},x,y,w,22,12);y+=22}
+    c.items.forEach(function(i){if(i.t==='fader'||i.t==='meter')flex++;else fix+=PH[i.t]});
+    c.items.forEach(function(i){h=PH[i.t];if(i.t==='fader'||i.t==='meter')h=Math.max(80,(ih-(title?22:0)-fix)/flex);
+      var o={t:i.t,tag:m.tag,attr:i.attr,ch:i.ch,min:i.min,max:i.max,step:i.step,poll:i.poll},t=y;
+      if(i.t==='toggle'||i.t==='lamp')o.cap=i.cap||'';
+      else if(i.cap){add({t:'static',cap:i.cap},x,t,w,20,11);t+=20}
+      add(o,x,t,i.t==='toggle'||i.t==='editspin'?w-8:w,y+h-t-(i.t==='toggle'||i.t==='editspin'?6:2),12);y+=h});
+    x+=w})}
 function minRaw(p){var m=modOf(p),n;
   switch(m.kind){
   case'level':n=chans(p).length;return{w:n>1?n*72+28:112,h:320};
   case'meter':n=chans(p).length;return{w:Math.max(112,n*44+28),h:192};
+  case'params':return specSize(p);
   case'select':return{w:112,h:HEAD+GAP+14+m.sources.length*30};
   case'matrix':return{w:110+m.outputs.length*26,h:HEAD+GAP+46+m.inputs.length*15};
   default:return{w:128,h:HEAD+GAP+14+m.presets.length*40}}}
@@ -66,6 +89,7 @@ function build(p,idx){var m=modOf(p),out=[],x=p.x+GAP/2,y=p.y+GAP/2,w=p.w-GAP,h=
   if(m.kind==='matrix'){var lab=0;m.inputs.forEach(function(s){lab=Math.max(lab,s.length)});
     add({t:'matrix',tag:m.tag,attr:m.mixer==='standard'?'crosspoint':m.mixer?'crosspointLevelState':'input',
       mx:{mode:m.mixer?'xp':'router',rowTitle:'In',colTitle:'Out',rows:m.inputs,cols:m.outputs,head:40,labelW:lab*8+20}},ix,iy,iw,ih,Math.max(9,Math.min(13,(ih-40)/m.inputs.length*.62)))}
+  if(m.kind==='params')buildSpec(p,m,add,ix,iy,iw,ih);
   if(m.kind==='preset')m.presets.forEach(function(q,i){var bh=ih/m.presets.length;add({t:'button',cap:q.name,preset:q.id},ix,iy+i*bh,iw-8,bh-8,12)});
   return{objects:out,card:{x:x,y:y,w:w,h:h,title:p.title,head:HEAD}}}
 function layout(full){return{editor:1,tesira:S.tesira,width:W,height:H,background:'#23262b',optimized:true,views:S.pages.map(function(pg){
@@ -74,8 +98,11 @@ function layout(full){return{editor:1,tesira:S.tesira,width:W,height:H,backgroun
   var v={id:pg.id,name:pg.name,objects:o,cards:c};if(full)v.panels=pg.panels.map(function(p){var q=JSON.parse(JSON.stringify(p));q.mod=snapshot(modOf(p));return q});return v})}}
 
 /* ---- Verbindung: beim Bearbeiten eine Attrappe (kein Zugriff aufs Gerät), beim Bedienen echt ---- */
+var FAKE={gain:0,threshold:-20,gainReduction:0,responseTime:1000,attackTime:10,releaseTime:500,makeupGain:0,targetLevel:0,maxGain:5,maxAtten:5,minThreshold:-20,
+  delay:0,slope:12,filterType:'BUTTERWORTH',bandwidth:1};
 var fake={subscribe:function(t,a,c,f){var q=String(c||'').split(' ');
-    f(a==='level'?-18:a==='mute'?false:a==='sourceSelection'||a==='input'?1:q.length>1&&q[0]===q[1]);return function(){}},
+    f(/level$/i.test(a)?-18:a==='sourceSelection'||a==='input'?1:FAKE[a]!==undefined?FAKE[a]:a==='numBands'?(byTag[t]||{}).bands||0:
+      a==='frequency'?(q.length>1?20*Math.pow(1000,1-(+q[0]-(q[1]==='2'?1:0))/((byTag[t]||{}).bands||2)):1000):q.length>1&&q[0]===q[1]);return function(){}},
   set:function(){},get:function(){},raw:function(){}},live=null;
 function liveConn(){if(!live){live=new TesiraConnection();live.onStatus(function(open,ok,host,conf){S.link=open&&ok;
       S.linkText=!open?tr('Brücke nicht erreichbar'):conf===false?tr('Tesira-IP nicht eingestellt'):ok?tr('Verbunden mit {0}',host):tr('Warte auf Tesira {0}',host||'');status()})}return live}
@@ -158,7 +185,7 @@ function startDrag(ev,m){if(ev.button)return;var sx=ev.clientX,sy=ev.clientY,on=
     if(!q){toast(tr('Auf dieser Seite ist kein Platz mehr für {0}',m.tag));return}save();S.sel=place(m,q).id;draw()})}
 function first(sz){for(var x=0;x<=W-sz.w;x+=S.grid)for(var y=TOP;y<=H-sz.h;y+=S.grid){var r={x:x,y:y,w:sz.w,h:sz.h};if(free(r))return r}return nearest({x:0,y:TOP,w:sz.w,h:sz.h})}
 /** Ganze Gruppe anordnen. Matrizen nur, wenn die Gruppe nichts anderes enthält. */
-function placeGroup(list){var was=S.dirty;save();var ord={level:0,select:1,meter:2,preset:3,matrix:4},miss=0,n=0,u=used();
+function placeGroup(list){var was=S.dirty;save();var ord={level:0,select:1,meter:2,preset:3,matrix:4,params:5},miss=0,n=0,u=used();
   list=list.filter(function(m){return m.kind&&!u[m.tag]});
   if(list.some(function(m){return m.kind!=='matrix'}))list=list.filter(function(m){return m.kind!=='matrix'});
   /* Module mehrerer Gruppen (Liste nach Art): Gruppe in den Titel, sonst steht mehrfach "BG" da */
@@ -214,7 +241,7 @@ function inspector(){var I=$('#insp');I.innerHTML='';if(S.sel==='page'&&!S.run)r
   function chk(par,txt,on,fn){var c=el('label','chk',par),i=el('input','',c);i.type='checkbox';i.checked=on;c.appendChild(document.createTextNode(txt));i.onchange=function(){save();fn(i.checked);draw()}}
   if(m.kind==='level'){chk(I,tr('Mute-Taste'),p.mute!==false,function(v){p.mute=v});chk(I,tr('Wert anzeigen'),p.val!==false,function(v){p.val=v});
     el('p','',I,tr('Bereich aus Tesira: {0} bis {1} dB',m.min,m.max)+(m.stereo?', '+tr('L/R gekoppelt'):''))}
-  if((m.kind==='level'&&!m.stereo||m.kind==='meter')&&m.channels.length>1){el('p','',I,tr('Kanäle'));var f=el('fieldset','',I),c=chans(p);
+  if((m.kind==='level'&&!m.stereo||m.kind==='meter'||m.kind==='params'&&m.channels)&&m.channels.length>1){el('p','',I,tr('Kanäle'));var f=el('fieldset','',I),c=chans(p);
     m.channels.forEach(function(n,i){chk(f,n,c.indexOf(i+1)>=0,function(v){var a=chans(p).filter(function(q){return q!==i+1});if(v)a.push(i+1);a.sort(function(a,b){return a-b});if(a.length){p.ch=a;fit(p)}})})}
   var r=el('div','row',I),d=el('button','btn',r,tr('Löschen'));d.onclick=del;
   function fit(p){var n=natural(p),q={x:p.x,y:p.y,w:n.w,h:p.h};if(n.w<p.w||free(q,p.id))p.w=n.w;}}

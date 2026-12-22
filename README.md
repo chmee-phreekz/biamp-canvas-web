@@ -49,7 +49,10 @@ Build interfaces directly from a Tesira file, without Biamp Canvas:
 4. **Save**, then **Activate** to use it on the control page. **Operate live** tests it on the
    device first.
 
-Supported: levels, source selectors, meters, standard and matrix mixers, routers, presets.
+Supported: levels, mutes, inverts, source selectors, meters, signal present, all mixers, routers,
+presets, AEC and AEC inputs, delays, crossovers, EQs and filters (with response curve), feedback
+suppressors, levelers, compressors, limiters, noise gates, duckers and AGC. Only what the Tesira
+Text Protocol offers can be controlled; compressor threshold and ratio, for example, cannot.
 
 ![Editor with module list and grid](docs/screenshots/editor.png)
 
@@ -67,7 +70,7 @@ Telnet (TTP, port 23) must be enabled on the Tesira. Create a `docker-compose.ym
 ```yaml
 services:
   tesira-web:
-    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.4
+    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.5
     container_name: tesira-web
     ports:
       - "8080:80"

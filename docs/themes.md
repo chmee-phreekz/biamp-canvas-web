@@ -100,7 +100,8 @@ IBM Plex Mono, Jost, JetBrains Mono, Josefin Sans, Poiret One).
 The control interface (index.php) builds its elements with the classes from
 `assets/css/canvas.css` (see the comment at the top of that file): `.cv-fader`, `.cv-toggle`,
 `.cv-button`, `.cv-meter`, `.cv-grid`, `.cv-pager`/`.cv-page`, `.cv-static`, `.cv-group`,
-`.cv-frame`, `.cv-edit` etc., with the states `.is-on`, `.is-active` and `.is-unknown`. The
+`.cv-frame`, `.cv-edit`, `.cv-lamp`, `.cv-graph` etc., with the states `.is-on`, `.is-active`,
+`.is-unknown` and `.is-na` (not available in the Tesira Text Protocol). The
 management pages use `.fader`, `.toggle`, `.meter`, `.tabs`/`.tab`, `.frame` and `.card`.
 
 The “Original” theme (`canvas.css`) stands alone and uses the colors from the Canvas file

@@ -17,7 +17,7 @@ require_once __DIR__ . '/Lzma.php';
 
 class TesiraFile
 {
-    const VERSION = 1;
+    const VERSION = 2;
     const HEAD = 128;
     const MAX_SIZE = 67108864;
     const VER = "\x12\x00\x10";
@@ -110,7 +110,9 @@ class TesiraFile
     private function detail($type, $at)
     {
         $this->p = $at;
-        if (substr($this->d, $at + 8, 8) !== "\xff\xff\xff\xff\0\0\0\0" || substr($this->d, $at + 16, 3) !== self::VER) {
+        // Nur AEC-Eingänge tragen hier eine Zahl statt FFFFFFFF
+        $mark = $type === 'AecInput' ? substr($this->d, $at + 8, 4) : "\xff\xff\xff\xff";
+        if (substr($this->d, $at + 8, 8) !== $mark . "\0\0\0\0" || substr($this->d, $at + 16, 3) !== self::VER) {
             return null;
         }
         $this->p = $at + 19;
@@ -137,6 +139,31 @@ class TesiraFile
                     return $this->router();
                 case 'PresetButton':
                     return $this->presets();
+                case 'Mute':
+                    return $this->switches(5);
+                case 'Invert':
+                    return $this->switches(4);
+                case 'SignalPrstMeter':
+                    return $this->signalMeter();
+                case 'Crossover':
+                case 'ParametricEQ':
+                case 'GraphicEQ':
+                case 'FeedbackSuppressor':
+                case 'AllPassFilter':
+                    $this->p++;
+                    return ['bands' => $this->count()];
+                case 'PassFilter':
+                case 'ShelfFilter':
+                    return $this->filter($type);
+                case 'Delay':
+                    $this->p += 13;              // …, Einheit, Wert, …, dann die maximale Verzögerung in ms
+                    $max = $this->int();
+                    $this->need($max >= 1 && $max <= 10000);
+                    return ['max' => $max];
+                case 'AecInput':
+                case 'Aec':
+                    $this->p++;
+                    return ['channels' => $this->numbered($this->count())];
             }
         } catch (UnexpectedValueException $e) {
             return null;
@@ -207,17 +234,68 @@ class TesiraFile
             $names[] = $this->label();
         }
         // Standard Mixer: Größe wiederholt sich vor den Kreuzungspunkten.
-        // Automatikmixer: 00, int32, float, dann die Größe. Sonst Matrix Mixer.
+        // Gain-Sharing-Automixer: 00, int32, float, dann die Größe. Gating-Automixer: 11 Byte,
+        // dann die Größe. Sonst Matrix Mixer.
         $q = $this->p;
         $size = pack('VV', $in, $out);
         if (substr($this->d, $q, 8) === $size) {
             $kind = 'standard';
         } elseif (substr($this->d, $q + 9, 8) === $size) {
             $kind = 'auto';
+        } elseif ($out === 1 && substr($this->d, $q + 11, 8) === $size) {
+            $kind = 'gating';
         } else {
             $kind = 'matrix';
         }
         return ['mixer' => $kind, 'inputs' => array_slice($names, 0, $in), 'outputs' => array_slice($names, $in)];
+    }
+
+    /** Mute- und Invert-Block: $skip Byte Kopf, Anzahl, je Kanal: Zustand, Name */
+    private function switches($skip)
+    {
+        $this->p += $skip;
+        $n = $this->count();
+        $ch = [];
+        for ($i = 0; $i < $n; $i++) {
+            $this->need($this->ver());
+            $this->p++;
+            $ch[] = $this->label();
+        }
+        return ['channels' => $ch];
+    }
+
+    private function signalMeter()
+    {
+        $this->p++;
+        $n = $this->count();
+        $ch = [];
+        for ($i = 0; $i < $n; $i++) {
+            $this->need($this->ver());
+            $this->p += 4;               // Schwelle
+            $ch[] = $this->label();
+            $this->p += 9;               // Verzögerungen, Invert
+        }
+        return ['channels' => $ch];
+    }
+
+    /** Hoch-/Tiefpass und Shelf: Anzahl Kanäle, …, Bypass, Frequenz, …, Art (1 = High) */
+    private function filter($type)
+    {
+        $this->p++;
+        $this->count();
+        if ($type === 'PassFilter') {
+            $this->p += 4;
+        }
+        $this->need($this->ver());
+        $this->p += $type === 'PassFilter' ? 5 : 9;   // Bypass, Frequenz, Gain
+        $high = $this->int();
+        $this->need($high === 0 || $high === 1);
+        return ['high' => $high === 1];
+    }
+
+    private function numbered($n)
+    {
+        return array_map('strval', range(1, $n));
     }
 
     private function router()

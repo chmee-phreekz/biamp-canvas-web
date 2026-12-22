@@ -71,6 +71,7 @@ $name = isset($_GET['name']) && is_string($_GET['name']) ? $_GET['name'] : '';
 <script src="assets/js/i18n.js<?php echo $v; ?>"></script>
 <script src="assets/js/tesira.js<?php echo $v; ?>"></script>
 <script src="assets/js/canvas.js<?php echo $v; ?>"></script>
+<script src="assets/js/canvas-graph.js<?php echo $v; ?>"></script>
 <script src="assets/js/modules.js<?php echo $v; ?>"></script>
 <script src="assets/js/editor.js<?php echo $v; ?>"></script>
 </body>

@@ -126,16 +126,20 @@
     TesiraConnection.prototype.sendSubscribe = function (s) {
         var m = { type: 'subscribe', tag: s.tag, attr: s.attr, index: s.index };
         if (s.rate) { m.rate = s.rate; }
+        if (s.poll) { m.poll = s.poll; }
         this.sendJson(m);
     };
 
-    /** Werte eines Attributs beobachten. Gibt eine Abmeldefunktion zurück. */
-    TesiraConnection.prototype.subscribe = function (tag, attr, index, listener, rate) {
+    /**
+     * Werte eines Attributs beobachten. Gibt eine Abmeldefunktion zurück.
+     * poll (true oder Sekunden): Attribut ohne Abo, die Brücke fragt es regelmäßig ab.
+     */
+    TesiraConnection.prototype.subscribe = function (tag, attr, index, listener, rate, poll) {
         var k = key(tag, attr, index);
         var s = this.subs[k];
         var self = this;
         if (!s) {
-            s = this.subs[k] = { tag: tag, attr: attr, index: String(index || ''), rate: rate, listeners: [], value: null };
+            s = this.subs[k] = { tag: tag, attr: attr, index: String(index || ''), rate: rate, poll: poll, listeners: [], value: null };
             this.sendSubscribe(s);
         } else if (s.value !== null) {
             listener(s.value);
