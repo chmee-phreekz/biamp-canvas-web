@@ -2,6 +2,12 @@
 
 Versions follow Major.Minor.Patch. The current version is in `VERSION`.
 
+## 0.9.6 – 2026-12-22
+
+- Logo at the top left of all pages; on every page except the control page it links to the
+  control page.
+- Icons for the browser tab and for the home screen of phones and tablets.
+
 ## 0.9.5 – 2026-12-22
 
 - Canvas import reads all control types: signal-present LEDs, response curves, crossovers, EQs and

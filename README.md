@@ -74,7 +74,7 @@ Telnet (TTP, port 23) must be enabled on the Tesira. Create a `docker-compose.ym
 ```yaml
 services:
   tesira-web:
-    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.5
+    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.6
     container_name: tesira-web
     ports:
       - "8080:80"

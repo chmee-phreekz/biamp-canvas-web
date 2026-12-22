@@ -33,6 +33,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Tesira Web</title>
 <?php // Design: Einstellungen > Gerät (Cookie, auch per ?theme=<id>), siehe docs/themes.md ?>
+<?php echo Themes::iconTags($v); ?>
 <link rel="stylesheet" href="assets/fonts/fonts.css<?php echo $v; ?>">
 <link rel="stylesheet" href="assets/css/canvas.css<?php echo $v; ?>">
 <?php if ($theme): ?>
@@ -41,6 +42,8 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 </head>
 <body class="cv-body has-header">
 <header class="cv-header" id="header">
+    <?php echo Themes::logoHtml($v); ?>
+
     <span id="status" class="cv-status off" title="<?php echo t('Verbindung'); ?>">●</span>
     <strong class="cv-h-title" title="<?php echo t('Aktive Canvas-Datei'); ?>"><?php echo $h($activeFile !== '' ? $activeFile : 'Tesira Web'); ?></strong>
     <span class="cv-h-version" title="Tesira Web"><?php echo $h(Version::label()); ?></span>

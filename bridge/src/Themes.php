@@ -158,11 +158,30 @@ class Themes
         return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     }
 
+    /** Web-Icons: rund für den Browser-Tab, eckig für den Startbildschirm (iOS/Android). */
+    public static function iconTags($v)
+    {
+        $v = self::h($v);
+        return '<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png' . $v . '">' . "\n"
+             . '<link rel="icon" type="image/png" sizes="192x192" href="assets/img/icon-192.png' . $v . '">' . "\n"
+             . '<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png' . $v . '">' . "\n";
+    }
+
+    /** Logo oben links; mit $href als Link. */
+    public static function logoHtml($v, $href = '')
+    {
+        $img = '<img src="assets/img/logo.png' . self::h($v) . '" width="28" height="28" alt="">';
+        return $href === ''
+            ? '<span class="logo">' . $img . '</span>'
+            : '<a class="logo" href="' . self::h($href) . '" title="' . t('Bedienung') . '" aria-label="' . t('Bedienung') . '">' . $img . '</a>';
+    }
+
     /** <link>-Tags für den <head>. $v = Cache-Version für app.css. */
     public static function headTags(array $settings, $v)
     {
         $t = self::current($settings);
-        $out = '<link rel="stylesheet" href="assets/fonts/fonts.css' . self::h($v) . '">' . "\n"
+        $out = self::iconTags($v)
+             . '<link rel="stylesheet" href="assets/fonts/fonts.css' . self::h($v) . '">' . "\n"
              . '<link rel="stylesheet" href="assets/css/tokens.css' . self::h($v) . '">' . "\n"
              . '<link rel="stylesheet" href="assets/css/app.css' . self::h($v) . '">' . "\n";
         if ($t) {
