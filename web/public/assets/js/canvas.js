@@ -409,6 +409,13 @@
     builders.group = builders.static;
     builders.frame = function () { return null; };
 
+    /* Textfeld aus dem Editor: mehrzeilig, o.align left|center|right */
+    builders.text = function (o, node) {
+        node.style.textAlign = o.align || 'left';
+        el('div', 'cv-text-body', node, o.cap || '');
+        return null;
+    };
+
     builders.pager = function (o, node, ctx) {
         var pages = o.pages || [];
         if (o.rows > 1) { addClass(node, 'is-wrap'); node.style.setProperty('--rows', o.rows); }

@@ -74,6 +74,8 @@ return [
     'Neuer Import liegt bereit (dein bearbeitetes Layout ist noch aktiv).' => 'New import ready (your edited layout is still in use).',
     'Aktivieren' => 'Activate',
     'Bearbeiten' => 'Edit',
+    'Im Editor bearbeiten' => 'Edit in the editor',
+    'Als neue Oberfläche in den Editor übernehmen; diese Datei bleibt unverändert' => 'Open in the editor as a new interface; this file stays unchanged',
     'Neues Layout übernehmen, das bearbeitete wird gesichert' => 'Apply the new layout; the edited one is backed up',
     'Neuen Import übernehmen' => 'Apply new import',
     'Layout neu aus der .bcv erzeugen, das bearbeitete wird gesichert' => 'Recreate the layout from the .bcv; the edited one is backed up',

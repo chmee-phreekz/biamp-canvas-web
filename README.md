@@ -44,10 +44,14 @@ Build interfaces directly from a Tesira file, without Biamp Canvas:
 
 1. Load the `.tmf` file. All modules with an instance tag are listed by A–Z, name or type.
 2. Drag modules onto the page, or use **Place all** for a whole group. Panels snap to the grid
-   (64, 128 or 192) and to each other.
-3. Select a panel to change its title, channels, mute button and value display.
+   (64, 128 or 192) and to each other. **Text field** adds free text.
+3. Select a panel to change its title, single names (inputs, outputs, channels), channels, mute
+   button and value display. Double-click a name to rename it directly.
 4. **Save**, then **Activate** to use it on the control page. **Operate live** tests it on the
    device first.
+
+Imported canvas files can be edited too: **Edit in the editor** on the files page takes the pages
+over as a new interface, the original file stays unchanged.
 
 Supported: levels, mutes, inverts, source selectors, meters, signal present, all mixers, routers,
 presets, AEC and AEC inputs, delays, crossovers, EQs and filters (with response curve), feedback

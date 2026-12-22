@@ -4,6 +4,7 @@
  *   GET  ?list=1          Tesira-Dateien, Oberflächen aus dem Editor, aktive Oberfläche
  *   GET  ?tesira=<name>   Module einer Tesira-Datei
  *   GET  ?layout=<name>   Oberfläche samt Stand (rev)
+ *   GET  ?canvas=<name>   Oberfläche aus einer Canvas-Datei, zum Übernehmen in den Editor
  *   POST Datei "file"     Tesira-Datei (.tmf) ablegen
  *   POST JSON             {name, base, layout, activate} speichern
  */
@@ -49,13 +50,23 @@ try {
         }
         out(['name' => $name, 'rev' => CanvasStore::revision($name), 'layout' => $data]);
     }
-    $layouts = [];
+    if (isset($_GET['canvas'])) {
+        $name = CanvasStore::cleanName($_GET['canvas']);
+        $data = CanvasStore::exists($name) ? CanvasStore::load($name) : null;
+        if (!$data || CanvasStore::isEditorLayout($data)) {
+            out(['error' => t('Keine Canvas-Datei vorhanden')], 404);
+        }
+        out(['name' => $name, 'layout' => $data]);
+    }
+    $layouts = $canvas = [];
     foreach (CanvasStore::listFiles() as $f) {
         if ($f['editor']) {
             $layouts[] = $f['name'];
+        } else {
+            $canvas[] = $f['name'];
         }
     }
-    out(['tesira' => TesiraStore::listFiles(), 'layouts' => $layouts, 'active' => CanvasStore::getActive()]);
+    out(['tesira' => TesiraStore::listFiles(), 'layouts' => $layouts, 'canvas' => $canvas, 'active' => CanvasStore::getActive()]);
 } catch (OutOfDateException $e) {
     out(['error' => $e->getMessage(), 'conflict' => true], 409);
 } catch (Exception $e) {

@@ -163,6 +163,8 @@ $v = '?v=' . rawurlencode(Version::get());
                     <?php endif; ?>
                     <?php if ($f['editor']): ?>
                     <a class="button" href="editor.php?name=<?php echo urlencode($f['name']); ?>"><?php echo t('Bearbeiten'); ?></a>
+                    <?php else: ?>
+                    <a class="button" href="editor.php?canvas=<?php echo urlencode($f['name']); ?>" title="<?php echo t('Als neue Oberfläche in den Editor übernehmen; diese Datei bleibt unverändert'); ?>"><?php echo t('Im Editor bearbeiten'); ?></a>
                     <?php endif; ?>
                     <a class="button" href="canvas.php?download=<?php echo urlencode($f['name']); ?>">Layout (JSON)</a>
                     <?php if ($f['pending']): ?>

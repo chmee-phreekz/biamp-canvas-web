@@ -42,6 +42,9 @@ button.cv-menu { border: 0; cursor: pointer; font: inherit; }
 .cv-group { pointer-events: none; }
 .cv-frame { pointer-events: none; }
 .cv-static .cv-label { white-space: nowrap; }
+.cv-text { display: flex; align-items: center; color: var(--fg, var(--f-text, #e8e8e8)); line-height: 1.3; }
+.cv-text.is-bold { font-weight: 700; }
+.cv-text-body { width: 100%; white-space: pre-wrap; overflow-wrap: break-word; }
 .cv-group.is-oneline .cv-label { white-space: nowrap; overflow: visible; flex: none; }
 /* einfache Beschriftung: Text oben (liegt oft hinter einem Meter) */
 .cv-static.is-style-4 { align-items: flex-start; padding-top: 1px; }

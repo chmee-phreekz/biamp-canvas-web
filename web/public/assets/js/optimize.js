@@ -325,8 +325,8 @@
             var view = data.views[i], cards = [], j, o;
             for (j = 0; j < (view.cards || []).length; j++) {
                 var c = view.cards[j];
-                cards.push({ x: c.x, y: c.y, w: c.w, h: c.h, title: c.title, head: c.head, pad: 0, ix: 0,
-                    cx: c.x, cy: c.y + c.head, plain: false, members: [] });
+                cards.push({ x: c.x, y: c.y, w: c.w, h: c.h, title: c.title, head: c.head || 0, pad: 0, ix: 0,
+                    cx: c.x, cy: c.y + (c.head || 0), plain: !!c.plain, members: [] });
             }
             for (j = 0; j < view.objects.length; j++) {
                 o = view.objects[j];
@@ -408,6 +408,7 @@
                 for (var k = 0; k < cards[j].members.length; k++) {
                     var m = cards[j].members[k];
                     delete m._fs; delete m._box;
+                    m.panel = j;   // Karte des Elements (der Editor übernimmt sie als Bedienfeld)
                     if (!cards[j].plain) { m.card = true; }
                     views[i].objects.push(m);
                 }
