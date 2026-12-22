@@ -125,3 +125,17 @@ the port to `2323`.
   `bridge/src/lang/en.php` and `web/public/assets/js/i18n.js`.
 - The `.bcv` and `.tmf` formats are undocumented. The readers in `web/lib/` were derived from
   sample files, so files from other Tesira versions may be read incompletely.
+
+## License
+
+Released under the [MIT License](LICENSE), Copyright (c) 2026 chmee-phreekz. You may use, change,
+distribute and sell the software as long as the copyright and license notice is kept. It is
+provided "as is", without warranty or liability.
+
+The MIT License does not cover:
+
+- **Biamp names, trademarks and logo**, including the logo and icon images in
+  `web/public/assets/img/` and `web/public/favicon.ico`. They belong to their respective owners,
+  and this project grants no rights to them.
+- **Fonts** in `web/public/assets/fonts/`. They stay under the SIL Open Font License 1.1; the
+  license text is in each font folder.

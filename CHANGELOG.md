@@ -5,6 +5,7 @@ Versions follow Major.Minor.Patch. The current version is in `VERSION`.
 ## 0.9.7 – 2026-12-22
 
 Review and hardening before 1.0. No new features, the pages look the same.
+The project is now released under the MIT License.
 
 Fixed:
 

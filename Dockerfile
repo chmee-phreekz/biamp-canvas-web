@@ -8,7 +8,7 @@ RUN docker-php-ext-install pcntl \
  && sed -i -E 's/^(\s*CustomLog .*access\.log combined).*/\1 "expr=%{REQUEST_STATUS} -ge 400"/' /etc/apache2/sites-available/000-default.conf \
  && grep -q 'ge 400' /etc/apache2/sites-available/000-default.conf
 
-COPY VERSION /var/www/VERSION
+COPY VERSION LICENSE /var/www/
 COPY docker/apache-tesira.conf /etc/apache2/conf-enabled/tesira.conf
 COPY docker/php-tesira.ini /usr/local/etc/php/conf.d/tesira.ini
 COPY docker/entrypoint.sh /usr/local/bin/tesira-entrypoint
