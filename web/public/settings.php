@@ -1,26 +1,9 @@
 <?php
 // Einstellungen im Browser: Tesira-IP, Port, Meter-Rate, TTP-Konsole.
 // Gespeichert in data/settings.json (Volume), die Brücke übernimmt sie nach ca. 2 s.
-foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
-    if (is_file($lib . '/Settings.php')) {
-        require_once $lib . '/Settings.php';
-        require_once $lib . '/Version.php';
-        require_once $lib . '/Themes.php';
-        break;
-    }
-}
-Themes::handleQuery();
-Lang::handleQuery();
-header('Content-Type: text/html; charset=utf-8');
-
-function h($s)
-{
-    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
-}
-
-$values = Settings::load();
+require __DIR__ . '/../lib/bootstrap.php';
+$values = Page::begin();
 $errors = [];
-$saved = false;
 $saveFailed = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -35,32 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $saved = isset($_GET['saved']);
-$v = '?v=' . rawurlencode(Version::get());
-$themeSettings = $saved || !$_POST ? Settings::load() : $values;
-?><!DOCTYPE html>
-<html lang="<?php echo Lang::current(); ?>"<?php echo Themes::htmlAttrs($themeSettings); ?>>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tesira Web – <?php echo t('Einstellungen'); ?></title>
-<?php echo Themes::headTags($themeSettings, $v); ?>
+Page::head('Tesira Web – ' . t('Einstellungen'), $values);
+?>
 </head>
 <body>
-<header class="topbar">
-    <?php echo Themes::logoHtml($v, 'index.php'); ?>
-
-    <h1>Tesira Web <small class="version" title="Version"><?php echo htmlspecialchars(Version::label(), ENT_QUOTES, 'UTF-8'); ?></small></h1>
-    <nav class="nav">
-        <a href="index.php"><?php echo t('Bedienung'); ?></a>
-        <a href="canvas.php"><?php echo t('Canvas-Dateien'); ?></a>
-        <a href="editor.php">Editor</a>
-        <a href="settings.php" class="current"><?php echo t('Einstellungen'); ?></a>
-        <a href="test.php">Test</a>
-    </nav>
-    <?php echo Themes::pickerHtml($themeSettings); ?>
-    <?php echo Lang::pickerHtml(); ?>
-    <div id="status" class="status off"><?php echo t('Keine Verbindung'); ?></div>
-</header>
+<?php Page::topbar('settings.php', $values); ?>
 
 <main class="test">
     <section class="card">
@@ -183,9 +145,4 @@ $themeSettings = $saved || !$_POST ? Settings::load() : $values;
     </section>
 </main>
 
-<script src="assets/js/i18n.js<?php echo $v; ?>"></script>
-<script src="assets/js/tesira.js<?php echo $v; ?>"></script>
-<script src="assets/js/status.js<?php echo $v; ?>"></script>
-<script src="assets/js/theme.js<?php echo $v; ?>"></script>
-</body>
-</html>
+<?php Page::end(['status', 'theme']);

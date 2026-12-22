@@ -5,14 +5,7 @@
 (function (global) {
     'use strict';
 
-    function el(tag, cls, parent) {
-        var e = document.createElement(tag);
-        if (cls) { e.className = cls; }
-        if (parent) { parent.appendChild(e); }
-        return e;
-    }
-
-    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    var el = global.UI.el, clamp = global.UI.clamp;
 
     function fmtDb(v) {
         if (typeof v !== 'number') { return '–'; }
@@ -28,8 +21,7 @@
         this.max = typeof opts.max === 'number' ? opts.max : 12;
         this.value = null;
         this.dragging = false;
-        this.lastSent = 0;
-        this.sendTimer = null;
+        this.sender = new global.UI.Throttle(function (v) { conn.set(opts.tag, opts.attr || 'level', opts.index, v); });
 
         this.root = el('div', 'fader', container);
         this.label = el('div', 'fader-value', this.root);
@@ -38,54 +30,25 @@
         this.knob = el('div', 'fader-knob', this.track);
         this.render();
 
-        function pos(ev) {
-            var t = ev.touches && ev.touches.length ? ev.touches[0] : ev;
+        function pos(p) {
             var r = self.track.getBoundingClientRect();
-            var ratio = 1 - (t.clientY - r.top) / r.height;
-            return self.min + clamp(ratio, 0, 1) * (self.max - self.min);
+            return self.min + clamp(1 - (p.y - r.top) / r.height, 0, 1) * (self.max - self.min);
         }
-        function start(ev) {
-            ev.preventDefault();
-            self.dragging = true;
-            self.root.className = 'fader active';
-            self.setLocal(pos(ev));
-        }
-        function move(ev) {
-            if (!self.dragging) { return; }
-            ev.preventDefault();
-            self.setLocal(pos(ev));
-        }
-        function end() {
-            if (!self.dragging) { return; }
-            self.dragging = false;
-            self.root.className = 'fader';
-            self.flush();
-        }
-        this.track.addEventListener('mousedown', start);
-        this.track.addEventListener('touchstart', start, { passive: false });
-        document.addEventListener('mousemove', move);
-        document.addEventListener('touchmove', move, { passive: false });
-        document.addEventListener('mouseup', end);
-        document.addEventListener('touchend', end);
-        document.addEventListener('touchcancel', end);
-        this.cleanupEvents = function () {
-            document.removeEventListener('mousemove', move);
-            document.removeEventListener('touchmove', move);
-            document.removeEventListener('mouseup', end);
-            document.removeEventListener('touchend', end);
-            document.removeEventListener('touchcancel', end);
-        };
+        this.stopDrag = global.UI.onDrag(this.track, {
+            start: function (p) { self.dragging = true; self.root.className = 'fader active'; self.setLocal(pos(p)); },
+            move: function (p) { self.setLocal(pos(p)); },
+            end: function () { self.dragging = false; self.root.className = 'fader'; self.sender.flush(); }
+        });
 
         // Mausrad / Pfeiltasten für Feineinstellung
         this.track.addEventListener('wheel', function (ev) {
             ev.preventDefault();
             var step = ev.shiftKey ? 0.1 : 1;
-            self.setLocal((self.value || 0) + (ev.deltaY < 0 ? step : -step));
-            self.flush();
+            self.setLocal((self.value === null ? self.min : self.value) + (ev.deltaY < 0 ? step : -step));
         }, { passive: false });
 
         this.unsubscribe = conn.subscribe(opts.tag, opts.attr || 'level', opts.index, function (v) {
-            if (!self.dragging && typeof v === 'number') {
+            if (!self.dragging && (typeof v === 'number' || v === null)) {
                 self.value = v;
                 self.render();
             }
@@ -95,21 +58,7 @@
     Fader.prototype.setLocal = function (v) {
         this.value = Math.round(clamp(v, this.min, this.max) * 10) / 10;
         this.render();
-        // während des Ziehens höchstens alle 50 ms senden
-        var self = this;
-        var now = Date.now();
-        if (now - this.lastSent >= 50) {
-            this.flush();
-        } else if (!this.sendTimer) {
-            this.sendTimer = setTimeout(function () { self.flush(); }, 50 - (now - this.lastSent));
-        }
-    };
-
-    Fader.prototype.flush = function () {
-        if (this.sendTimer) { clearTimeout(this.sendTimer); this.sendTimer = null; }
-        if (this.value === null) { return; }
-        this.lastSent = Date.now();
-        this.conn.set(this.opts.tag, this.opts.attr || 'level', this.opts.index, this.value);
+        this.sender.push(this.value);
     };
 
     Fader.prototype.setRange = function (min, max) {
@@ -130,7 +79,7 @@
 
     Fader.prototype.destroy = function () {
         this.unsubscribe();
-        this.cleanupEvents();
+        this.stopDrag();
         if (this.root.parentNode) { this.root.parentNode.removeChild(this.root); }
     };
 
@@ -150,7 +99,7 @@
             conn.set(opts.tag, opts.attr || 'mute', opts.index, next);
         });
         this.unsubscribe = conn.subscribe(opts.tag, opts.attr || 'mute', opts.index, function (v) {
-            self.state = (v === true || v === 'true' || v === 1);
+            self.state = global.UI.toBool(v);
             self.render();
         });
         this.render();

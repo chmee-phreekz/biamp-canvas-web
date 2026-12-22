@@ -12,12 +12,6 @@
  * wird von einem neuen .bcv-Import nicht überschrieben.
  */
 require_once __DIR__ . '/CanvasParser.php';
-foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
-    if (is_file($lib . '/Lang.php')) {
-        require_once $lib . '/Lang.php';
-        break;
-    }
-}
 
 /** Der gespeicherte Stand ist neuer als der bearbeitete. */
 class OutOfDateException extends RuntimeException
@@ -32,36 +26,34 @@ class CanvasStore
 
     public static function dir()
     {
-        $d = getenv('DATA_DIR');
-        $base = $d ? rtrim($d, '/') : dirname(__DIR__, 2) . '/data';
-        // Im Image liegt lib unter /var/www/lib, Daten unter /var/www/data
-        if (!$d && is_dir(dirname(__DIR__) . '/data')) {
-            $base = dirname(__DIR__) . '/data';
-        }
-        return $base . '/canvas';
+        return Settings::dataDir() . '/canvas';
     }
 
-    public static function ensureDir()
+    /** Datenordner anlegen, oder mit verständlicher Meldung abbrechen */
+    public static function needDir($dir)
     {
-        $dir = self::dir();
         if (!is_dir($dir)) {
             @mkdir($dir, 0775, true);
         }
-        return is_dir($dir) && is_writable($dir);
+        if (!is_dir($dir) || !is_writable($dir)) {
+            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . $dir);
+        }
     }
 
     /** Erlaubte Dateinamen: Buchstaben, Ziffern, _ - . und Leerzeichen */
     public static function cleanName($name)
     {
-        $name = basename((string)$name);
-        $name = preg_replace('/(\.layout)?(\.new|\.bak)?\.json$/i', '', $name);
-        $name = preg_replace('/\.bcv$/i', '', $name);
         // Umlaute usw. bleiben erhalten; bei ungültigem UTF-8 nur ASCII
+        $name = basename((string)$name);
         $clean = preg_replace('/[^\p{L}\p{M}\p{N}_\-. ]/u', '_', $name);
         if ($clean === null) {
             $clean = preg_replace('/[^A-Za-z0-9_\-. ]/', '_', $name);
         }
-        $clean = trim(preg_replace('/^(.{0,80}).*$/us', '$1', $clean), '. ');
+        do {   // bis sich nichts mehr ändert: Ein bereinigter Name muss beim nächsten Mal gleich bleiben
+            $before = $clean;
+            $clean = preg_replace('/((\.layout)?(\.new|\.bak)?\.json|\.bcv)$/i', '', $clean);
+            $clean = trim(mb_strcut(mb_substr($clean, 0, 80, 'UTF-8'), 0, 200, 'UTF-8'), '. ');
+        } while ($clean !== $before);
         return $clean === '' ? 'canvas' : $clean;
     }
 
@@ -125,15 +117,11 @@ class CanvasStore
      */
     public static function store($tmpPath, $origName)
     {
-        if (!self::ensureDir()) {
-            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
-        }
+        self::needDir(self::dir());
         $raw = file_get_contents($tmpPath);
         $parsed = (new CanvasParser())->parse($raw); // prüft das Format
         $name = self::cleanName($origName);
-        if (file_put_contents(self::path($name, 'bcv'), $raw) === false) {
-            throw new RuntimeException(t('Datei konnte nicht gespeichert werden'));
-        }
+        self::write(self::path($name, 'bcv'), $raw);
         $layout = self::makeLayout($name, $parsed, $raw);
         $kept = false;
         $cur = is_file(self::path($name)) ? self::readJson(self::path($name)) : null;
@@ -154,9 +142,7 @@ class CanvasStore
     /** Speichert ein hochgeladenes (bearbeitetes) Layout. Es gilt danach als bearbeitet. */
     public static function storeLayout($tmpPath, $origName)
     {
-        if (!self::ensureDir()) {
-            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
-        }
+        self::needDir(self::dir());
         $data = json_decode((string)file_get_contents($tmpPath), true);
         self::validate($data);
         $name = self::cleanName($origName);
@@ -192,9 +178,7 @@ class CanvasStore
      */
     public static function saveEditor($name, $data, $base)
     {
-        if (!self::ensureDir()) {
-            throw new RuntimeException(t('Datenordner nicht beschreibbar') . ': ' . self::dir());
-        }
+        self::needDir(self::dir());
         self::validate($data);
         if (!self::isEditorLayout($data)) {
             throw new RuntimeException(t('Keine Oberfläche aus dem Editor'));
@@ -281,13 +265,12 @@ class CanvasStore
 
     public static function setActive($name)
     {
-        self::ensureDir();
         $f = self::dir() . '/active.txt';
         if ($name === null) {
             @unlink($f);
             return;
         }
-        file_put_contents($f, self::cleanName($name));
+        self::write($f, self::cleanName($name));
     }
 
     /** Layout der Oberfläche; wird bei Bedarf aus der .bcv erzeugt. */
@@ -315,7 +298,6 @@ class CanvasStore
         }
         $raw = file_get_contents($bcv);
         $data = self::makeLayout($name, (new CanvasParser())->parse($raw), $raw);
-        self::ensureDir();
         self::writeLayout($lp, $data);
         $data['name'] = $name;
         $data['edited'] = false;
@@ -370,15 +352,20 @@ class CanvasStore
         if (!is_array($data)) {
             throw new RuntimeException(t('Keine gültige JSON-Datei') . ' (' . json_last_error_msg() . ')');
         }
-        if (!isset($data['width'], $data['height'], $data['views']) || !is_array($data['views'])) {
+        $size = function ($v, $min) {
+            return (is_int($v) || is_float($v)) && $v >= $min && $v <= 100000;
+        };
+        if (!isset($data['width'], $data['height'], $data['views']) || !is_array($data['views']) || !$data['views']
+            || !$size($data['width'], 1) || !$size($data['height'], 1)) {
             throw new RuntimeException(t('Layout braucht width, height und views'));
         }
         foreach ($data['views'] as $i => $v) {
-            if (!isset($v['id'], $v['name'], $v['objects']) || !is_array($v['objects'])) {
+            if (!isset($v['id'], $v['name'], $v['objects']) || !is_int($v['id']) || !is_array($v['objects'])) {
                 throw new RuntimeException(t('View %d braucht id, name und objects', $i + 1));
             }
             foreach ($v['objects'] as $j => $o) {
-                if (!isset($o['t'], $o['x'], $o['y'], $o['w'], $o['h'])) {
+                if (!isset($o['t'], $o['x'], $o['y'], $o['w'], $o['h']) || !is_string($o['t']) || !$size($o['x'], -100000)
+                    || !$size($o['y'], -100000) || !$size($o['w'], -100000) || !$size($o['h'], -100000)) {
                     throw new RuntimeException(t('View „%s“, Objekt %d: t, x, y, w, h fehlen', $v['name'], $j + 1));
                 }
             }
@@ -427,10 +414,13 @@ class CanvasStore
             $out .= ($last ? '' : ',') . "\n";
         }
         $out .= "}\n";
-        $tmp = $path . '.tmp';
-        if (file_put_contents($tmp, $out) === false || !rename($tmp, $path)) {
-            @unlink($tmp);
-            throw new RuntimeException(t('Layout konnte nicht gespeichert werden'));
+        self::write($path, $out);
+    }
+
+    public static function write($path, $content)
+    {
+        if (!Files::write($path, $content)) {
+            throw new RuntimeException(t('Datei konnte nicht gespeichert werden') . ': ' . basename($path));
         }
     }
 }

@@ -14,6 +14,8 @@ class CanvasParser
 {
     const VERSION = 3;
 
+    const MAX_SIZE = 67108864;   // entpackt; schützt den Speicher vor präparierten Dateien
+
     const MARK = "\x82\x39\x31\x31";
 
     private static $types = [
@@ -70,22 +72,13 @@ class CanvasParser
     private $d;
     public $warnings = [];
 
-    public static function parseFile($path)
-    {
-        $raw = @file_get_contents($path);
-        if ($raw === false) {
-            throw new RuntimeException(t('Datei nicht lesbar'));
-        }
-        return (new self())->parse($raw);
-    }
-
     public function parse($raw)
     {
         if (strlen($raw) < 6 || ord($raw[0]) !== 0xA1) {
             throw new RuntimeException(t('Keine Biamp-Canvas-Datei (.bcv)'));
         }
         $size = unpack('V', substr($raw, 1, 4))[1];
-        $d = @gzuncompress(substr($raw, 5));
+        $d = @gzuncompress(substr($raw, 5), self::MAX_SIZE);
         if ($d === false) {
             throw new RuntimeException(t('Datei konnte nicht entpackt werden'));
         }
@@ -101,7 +94,6 @@ class CanvasParser
             'height' => 1080,
             'background' => $this->findBackground(),
             'views' => [],
-            'warnings' => &$this->warnings,
         ];
 
         $count = count($objects);
@@ -139,7 +131,6 @@ class CanvasParser
             }
             $result['views'][] = $view + ['objects' => $list];
         }
-        unset($result['warnings']);
         $result['warnings'] = $this->warnings;
         return $result;
     }
@@ -179,7 +170,10 @@ class CanvasParser
                 continue;
             }
             $b = $it['body'];
-            $len = ord($d[$b]);
+            $len = ord(substr($d, $b, 1));
+            if (strlen($d) < $b + 1 + $len + 16) {
+                break;   // abgeschnitten
+            }
             $name = substr($d, $b + 1, $len);
             $r = unpack('l4', substr($d, $b + 1 + $len, 16));
             $objects[] = [
@@ -517,20 +511,7 @@ class CanvasParser
         if ($p === false) {
             return;
         }
-        $p += 8; // Marke + Blocktyp
-        $rd = function ($n) use ($body, &$p) {
-            $s = substr($body, $p, $n);
-            $p += $n;
-            return $s;
-        };
-        $int = function () use ($rd) {
-            $s = $rd(4);
-            return strlen($s) === 4 ? unpack('l', $s)[1] : 0;
-        };
-        $str = function () use ($rd) {
-            $l = ord($rd(1));
-            return $rd($l);
-        };
+        list($rd, $int, $str) = self::reader($body, $p + 8);   // nach Marke + Blocktyp
         $int();
         $rows = $int();
         $cols = $int();
@@ -570,20 +551,7 @@ class CanvasParser
         if ($p === false) {
             return;
         }
-        $p += 4;
-        $rd = function ($n) use ($body, &$p) {
-            $s = substr($body, $p, $n);
-            $p += $n;
-            return $s;
-        };
-        $int = function () use ($rd) {
-            $s = $rd(4);
-            return strlen($s) === 4 ? unpack('l', $s)[1] : 0;
-        };
-        $str = function () use ($rd) {
-            $l = ord($rd(1));
-            return $l ? $rd($l) : '';
-        };
+        list($rd, $int, $str) = self::reader($body, $p + 4);   // nach der Marke
         $block = $int();
         $cols = $int();
         $rows = $int();
@@ -639,6 +607,24 @@ class CanvasParser
         $obj['col']['off'] = self::color($off);
     }
 
+    /** Lesehilfen ab Position $p: [n Bytes, int32, String mit Längenbyte] */
+    private static function reader($body, $p)
+    {
+        $rd = function ($n) use ($body, &$p) {
+            $s = substr($body, $p, $n);
+            $p += $n;
+            return $s;
+        };
+        $int = function () use ($rd) {
+            $s = $rd(4);
+            return strlen($s) === 4 ? unpack('l', $s)[1] : 0;
+        };
+        $str = function () use ($rd) {
+            return $rd(ord($rd(1)));
+        };
+        return [$rd, $int, $str];
+    }
+
     private static function color($c)
     {
         if (strlen($c) !== 4 || $c === "\xff\xff\xff\xff" || $c[3] !== "\x00") {
@@ -655,12 +641,6 @@ class CanvasParser
     /** Windows-1252 -> UTF-8 */
     private static function text($s)
     {
-        if (preg_match('//u', $s) && !preg_match('/[\x80-\xff]/', $s)) {
-            return $s;
-        }
-        if (function_exists('mb_convert_encoding')) {
-            return mb_convert_encoding($s, 'UTF-8', 'Windows-1252');
-        }
-        return utf8_encode($s);
+        return mb_convert_encoding($s, 'UTF-8', 'Windows-1252');
     }
 }

@@ -38,7 +38,7 @@ class Lang
 
     public static function current()
     {
-        $cookie = isset($_COOKIE[self::COOKIE]) ? (string)$_COOKIE[self::COOKIE] : '';
+        $cookie = isset($_COOKIE[self::COOKIE]) && is_string($_COOKIE[self::COOKIE]) ? $_COOKIE[self::COOKIE] : '';
         if (isset(self::ALL[$cookie])) {
             return $cookie;
         }

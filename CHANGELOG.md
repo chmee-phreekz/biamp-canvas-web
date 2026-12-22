@@ -2,6 +2,41 @@
 
 Versions follow Major.Minor.Patch. The current version is in `VERSION`.
 
+## 0.9.7 – 2026-12-22
+
+Review and hardening before 1.0. No new features, the pages look the same.
+The project is now released under the MIT License.
+
+Fixed:
+
+- Two faders can be moved at the same time with two fingers. Before, both followed the first finger.
+- If the Tesira rejects a change or the connection is down, faders, mutes and other controls go
+  back to the actual value. Before, a mute button could show "muted" although the channel was open.
+- Commands sent while the Tesira is disconnected fail immediately. Before, they could be carried
+  out later, when the connection was back.
+- Preset buttons work when the TTP console is switched off in the settings.
+- One malformed message could end the bridge for all devices.
+- After network or VPN drops the bridge could permanently stop sending single commands. The safe
+  mode now only reacts to real overload and ends when the Tesira restarts or the network drops.
+- The meter rate from the settings applies immediately, not only to newly opened pages.
+- Tablets notice a dead connection (Wi-Fi gone, server off) within about 25 seconds and reconnect.
+- One faulty element in a hand-edited layout no longer leaves the page incomplete.
+- Files that are too large are reported as such.
+
+Hardened:
+
+- Other websites can no longer control the Tesira or change settings through a browser on the same
+  network. Scripts from other sources are blocked, the pages cannot be embedded elsewhere.
+- Operating the controls goes before queries and subscriptions; while dragging, only the latest
+  fader value is sent if the Tesira is busy. Commands are still sent one at a time.
+- The bridge runs without root rights, drops devices that no longer respond and limits message sizes.
+- Uploads are checked more strictly, all files are written completely or not at all.
+- Much less container log: only failed page requests, only the first failed connection attempt.
+- The container stops at once instead of waiting for open connections.
+
+Internal: shared page frame, start-up and control building blocks instead of copies; automatic
+tests that run before every image build.
+
 ## 0.9.6 – 2026-12-22
 
 - Logo at the top left of all pages; on every page except the control page it links to the

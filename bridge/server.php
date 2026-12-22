@@ -13,7 +13,9 @@
  *   {"type":"unsubscribe","tag":"...","attr":"...","index":"..."}
  *   {"type":"set","tag":"...","attr":"level","index":"1","value":-10}
  *   {"type":"get","tag":"...","attr":"maxLevel","index":"1","id":7}
- *   {"type":"raw","cmd":"Stage_Lvl get level 1","id":8}
+ *   {"type":"preset","preset":1001,"id":8}      Preset aufrufen, auch per "name":"Abend"
+ *   {"type":"raw","cmd":"Stage_Lvl get level 1","id":9}   nur, wenn die Konsole erlaubt ist
+ *   {"type":"ping"}   Antwort {"type":"pong"}; daran erkennt der Browser eine tote Verbindung
  *
  * Nachrichten Brücke -> Browser:
  *   {"type":"status","connected":true,"host":"..."}
@@ -22,6 +24,7 @@
  *   {"type":"error","message":"..."}
  */
 
+require __DIR__ . '/src/RequestGuard.php';
 require __DIR__ . '/src/TesiraClient.php';
 require __DIR__ . '/src/WebSocketServer.php';
 require __DIR__ . '/src/Settings.php';
@@ -29,6 +32,14 @@ require __DIR__ . '/src/Version.php';
 
 error_reporting(E_ALL);
 set_time_limit(0);
+ini_set('display_errors', '0');
+// Warnungen und unerwartete Fehler laufen durch die begrenzte Protokollausgabe
+set_error_handler(function ($no, $text, $file, $line) {
+    if (error_reporting() & $no) {
+        logmsg("PHP: $text (" . basename($file) . ":$line)");
+    }
+    return true;
+});
 
 /**
  * Protokollzeile ausgeben. Höchstens LOG_MAX Zeilen pro Minute, der Rest wird nur gezählt:
@@ -57,7 +68,7 @@ function logmsg($msg)
 
 $listen = getenv('BRIDGE_LISTEN') ?: '127.0.0.1:8081';
 $settings = Settings::load();
-$settingsMtime = Settings::mtime();
+$settingsStamp = Settings::stamp();
 $meterRate = $settings['meterRate'];
 $allowRaw = $settings['allowRaw'];
 
@@ -66,9 +77,15 @@ $ws = new WebSocketServer($listen);
 logmsg("Tesira Web " . Version::label() . ", WebSocket lauscht auf $listen, Tesira: "
     . ($tesira->isConfigured() ? $tesira->getHost() : 'noch nicht eingestellt (settings.php)'));
 
+/** Nachricht für den Browser; fremde Zeichensätze aus dem Tesira dürfen sie nicht verhindern. */
+function encode(array $msg)
+{
+    return (string)json_encode($msg, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+}
+
 function statusMessage($tesira)
 {
-    return json_encode([
+    return encode([
         'type' => 'status',
         'connected' => $tesira->isReady(),
         'configured' => $tesira->isConfigured(),
@@ -96,13 +113,13 @@ const WARM = 0;   // Pseudo-Client für das Vorab-Abonnieren
 const LINGER = 20;   // s; Werte der aktiven Oberfläche hält WARM ohnehin dauerhaft
 const GROUP_ATTRS = ['level' => 'levels', 'mute' => 'mutes'];
 /**
- * Sicherheitsmodus: Kommt der Tesira mit der schnellen Abfrage nicht mit (keine Antwort oder
- * er trennt die Verbindung), schaltet die Brücke bis zum Neustart auf die vorsichtige Art um:
- * ein Befehl nach dem anderen, keine Vorab-Abos. Bleibt danach ein Befehl ohne Antwort,
+ * Sicherheitsmodus: Kommt der Tesira mit den Vorab-Abos nicht mit (keine Antwort oder er trennt
+ * kurz nach dem Verbinden), verzichtet die Brücke darauf. Bleibt danach ein Befehl ohne Antwort,
  * wird genau dieser Befehl nicht mehr gesendet ($badCmds), statt die Verbindung immer neu aufzubauen.
+ * Beides gilt, bis der Tesira neu startet, das Netz wegbricht oder ein anderes Ziel eingestellt wird.
  */
 $safe = false;
-$badCmds = [];    // Befehl => true
+$badCmds = [];    // Befehl ohne Token und Rate => true
 
 function makeKey($tag, $attr, $index)
 {
@@ -115,13 +132,16 @@ function pollInterval($v)
     return $v === true ? 5 : max(2, min(300, (int)$v));
 }
 
+/** Text in Anführungszeichen, wie ihn das TTP erwartet */
+function ttpString($s)
+{
+    return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $s) . '"';
+}
+
 /** Instance Tags mit Leerzeichen müssen in Anführungszeichen. */
 function ttpTag($tag)
 {
-    if (preg_match('/[\s"]/', $tag)) {
-        return '"' . str_replace('"', '\\"', $tag) . '"';
-    }
-    return $tag;
+    return preg_match('/[\s"]/', $tag) ? ttpString($tag) : $tag;
 }
 
 function ttpValue($v)
@@ -129,19 +149,32 @@ function ttpValue($v)
     if (is_bool($v)) {
         return $v ? 'true' : 'false';
     }
-    if (is_int($v) || is_float($v)) {
-        return (string)$v;
-    }
     $s = (string)$v;
-    if ($s === 'true' || $s === 'false' || is_numeric($s)) {
-        return $s;
-    }
-    return '"' . str_replace('"', '\\"', $s) . '"';
+    return $s === 'true' || $s === 'false' || is_numeric($s) ? $s : ttpString($s);
 }
 
-function cleanPart($s)
+/** "Block Aktion Attribut [Index]", die gemeinsame Form von get, set, subscribe, unsubscribe */
+function ttpCmd($tag, $action, $attr, $index)
 {
-    return trim(str_replace(["\r", "\n"], '', (string)$s));
+    return ttpTag($tag) . " $action $attr" . ($index !== '' ? ' ' . $index : '');
+}
+
+/** Feld einer Browser-Nachricht als einzeiliger Text; Listen und Objekte zählen als leer. */
+function textField(array $msg, $name)
+{
+    $v = isset($msg[$name]) && is_scalar($msg[$name]) ? (string)$msg[$name] : '';
+    return trim(preg_replace('/[\x00-\x1f\x7f]/', '', $v));
+}
+
+function cleanAttr($s)
+{
+    return preg_replace('/[^A-Za-z0-9_]/', '', $s);
+}
+
+/** Index: Zahlen, durch ein Leerzeichen getrennt ("3" oder "2 5") */
+function cleanIndex($s)
+{
+    return trim(preg_replace('/\s+/', ' ', preg_replace('/[^0-9 ]/', '', $s)));
 }
 
 /** Welche Tesira-Abfrage bedient einen Browser-Schlüssel? [upKey, tag, attr, index, group, pos] */
@@ -157,8 +190,26 @@ function routeFor($tag, $attr, $index, $noGroup, $groupOk)
     return [makeKey($tag, $attr, $index), $tag, $attr, $index, false, null];
 }
 
-/** Wert an alle Browser eines Schlüssels schicken (Pseudo-Client WARM ausgenommen). */
-$deliver = function ($key, $value, $force = false) use (&$subs, $ws) {
+/** Browser, die an einem dieser Schlüssel hängen (ohne den Pseudo-Client WARM) */
+$browsersOf = function (array $keys) use (&$subs) {
+    $clients = [];
+    foreach ($keys as $k) {
+        $clients += isset($subs[$k]) ? $subs[$k]['clients'] : [];
+    }
+    unset($clients[WARM]);
+    return array_keys($clients);
+};
+
+/** Fehler eines Tesira-Abos an die betroffenen Browser melden */
+$reportError = function ($upKey, $text) use (&$ups, $browsersOf, $ws) {
+    $msg = encode(['type' => 'error', 'key' => $upKey, 'message' => $text]);
+    foreach ($browsersOf(array_keys($ups[$upKey]['downs'])) as $cid) {
+        $ws->send($cid, $msg);
+    }
+};
+
+/** Wert an alle Browser eines Schlüssels schicken. */
+$deliver = function ($key, $value, $force = false) use (&$subs, $browsersOf, $ws) {
     if (!isset($subs[$key])) {
         return;
     }
@@ -166,11 +217,9 @@ $deliver = function ($key, $value, $force = false) use (&$subs, $ws) {
         return;
     }
     $subs[$key]['value'] = $value;
-    $msg = json_encode(['type' => 'value', 'key' => $key, 'value' => $value]);
-    foreach (array_keys($subs[$key]['clients']) as $cid) {
-        if ($cid !== WARM) {
-            $ws->send($cid, $msg);
-        }
+    $msg = encode(['type' => 'value', 'key' => $key, 'value' => $value]);
+    foreach ($browsersOf([$key]) as $cid) {
+        $ws->send($cid, $msg);
     }
 };
 
@@ -191,24 +240,41 @@ $fanOut = function ($upKey, $value) use (&$ups, $deliver) {
     }
 };
 
-$startSubscription = null;
+/** Abo-Befehl ohne Token und Rate; die sind bei jedem neuen Abo anders */
+function bareCmd($cmd)
+{
+    return preg_replace('/ S\d+ \d+$/', '', $cmd);
+}
+
+/** Tesira-Abo aus der Verwaltung nehmen, samt Schlüsseln ohne Browser */
+$dropUp = function ($upKey) use (&$subs, &$ups, &$tokens) {
+    foreach (array_keys($ups[$upKey]['downs']) as $k) {
+        if (isset($subs[$k]) && empty($subs[$k]['clients'])) {
+            unset($subs[$k]);
+        }
+    }
+    unset($tokens[$ups[$upKey]['token']], $ups[$upKey]);
+};
+
 $attach = null;
 
 function getCmd($u)
 {
-    return ttpTag($u['tag']) . ' get ' . $u['attr'] . ($u['index'] !== '' ? ' ' . $u['index'] : '');
+    return ttpCmd($u['tag'], 'get', $u['attr'], $u['index']);
 }
 
 function subscribeCmd($u)
 {
-    return ttpTag($u['tag']) . ' subscribe ' . $u['attr']
-        . ($u['index'] !== '' ? ' ' . $u['index'] : '')
-        . ' ' . $u['token'] . ' ' . $u['rate'];
+    return ttpCmd($u['tag'], 'subscribe', $u['attr'], $u['index']) . ' ' . $u['token'] . ' ' . $u['rate'];
 }
 
-$startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds, $tesira, $ws, $fanOut, &$attach) {
+$startSubscription = function ($upKey) use (&$ups, &$subs, &$tokens, &$noGroup, &$badCmds, $tesira, $browsersOf, $reportError, &$attach) {
     if (!isset($ups[$upKey])) {
         return;
+    }
+    if ($ups[$upKey]['fallback']) {   // neue Verbindung: das Abo noch einmal versuchen
+        $ups[$upKey]['fallback'] = false;
+        $ups[$upKey]['poll'] = 0;
     }
     $u = $ups[$upKey];
     if ($u['poll']) {
@@ -217,21 +283,13 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
         return;
     }
     $cmd = subscribeCmd($u);
-    if (isset($badCmds[$cmd])) {
+    if (isset($badCmds[bareCmd($cmd)])) {
         return;   // hat den Tesira schon einmal hängen lassen
     }
     $ups[$upKey]['active'] = true;
     // Nur für den Vorab-Client? Dann mit niedriger Priorität, Browser-Anfragen gehen vor.
-    $low = true;
-    foreach (array_keys($u['downs']) as $k) {
-        foreach (array_keys(isset($subs[$k]) ? $subs[$k]['clients'] : []) as $cid) {
-            if ($cid !== WARM) {
-                $low = false;
-                break 2;
-            }
-        }
-    }
-    $tesira->send($cmd, function ($ok, $value, $line) use ($upKey, &$ups, &$subs, &$noGroup, $tesira, $ws, $fanOut, &$attach) {
+    $low = !$browsersOf(array_keys($u['downs']));
+    $tesira->send($cmd, function ($ok, $value, $line) use ($upKey, &$ups, &$subs, &$tokens, &$noGroup, $reportError, &$attach) {
         if (!isset($ups[$upKey])) {
             return;
         }
@@ -249,7 +307,7 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
             $noGroup[$u['tag'] . '|' . $single] = true;
             logmsg("Kein Sammel-Abo für {$u['tag']} {$u['attr']}, einzeln");
             $downs = array_keys($u['downs']);
-            unset($ups[$upKey]);
+            unset($tokens[$u['token']], $ups[$upKey]);
             foreach ($downs as $key) {
                 if (isset($subs[$key])) {
                     $subs[$key]['up'] = null;
@@ -258,21 +316,12 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
             }
             return;
         }
-        $msg = json_encode(['type' => 'error', 'key' => $upKey, 'message' => "Subscribe fehlgeschlagen: $upKey: $line"]);
-        foreach (array_keys($u['downs']) as $key) {
-            foreach (array_keys(isset($subs[$key]) ? $subs[$key]['clients'] : []) as $cid) {
-                if ($cid !== WARM) {
-                    $ws->send($cid, $msg);
-                }
-            }
-        }
-        // Manche Attribute unterstützen keine Subscription: einmal abfragen
-        $tesira->send(ttpTag($u['tag']) . ' get ' . $u['attr'] . ($u['index'] !== '' ? ' ' . $u['index'] : ''),
-            function ($ok, $value) use ($upKey, $fanOut) {
-                if ($ok) {
-                    $fanOut($upKey, $value);
-                }
-            });
+        $reportError($upKey, "Subscribe fehlgeschlagen: $upKey: $line");
+        // Vielleicht lässt sich das Attribut nur nicht abonnieren: regelmäßig abfragen.
+        // Gibt es den Block nicht, endet das nach der ersten Abfrage.
+        $ups[$upKey]['fallback'] = true;
+        $ups[$upKey]['poll'] = 5;
+        $ups[$upKey]['nextPoll'] = 0;
     }, $low);
 };
 
@@ -280,7 +329,7 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
  * Attribute ohne Subscription (Bypass, Threshold, Filterfrequenz …) reihum abfragen, immer mit
  * niedriger Priorität. Ohne offenen Browser (nur Vorab-Client) wird nur einmal abgefragt.
  */
-$pollDue = function () use (&$ups, &$subs, &$badCmds, $tesira, $ws, $fanOut) {
+$pollDue = function () use (&$ups, &$badCmds, $tesira, $browsersOf, $reportError, $fanOut) {
     if (!$tesira->isReady()) {
         return;
     }
@@ -295,20 +344,15 @@ $pollDue = function () use (&$ups, &$subs, &$badCmds, $tesira, $ws, $fanOut) {
             continue;
         }
         $cmd = getCmd($u);
-        if (isset($badCmds[$cmd])) {
+        if (isset($badCmds[bareCmd($cmd)])) {
             continue;
         }
-        $clients = [];
-        foreach (array_keys($u['downs']) as $k) {
-            $clients += isset($subs[$k]) ? $subs[$k]['clients'] : [];
-        }
-        unset($clients[WARM]);
-        if (!$clients && $u['nextPoll'] > 0) {
+        if ($u['nextPoll'] > 0 && !$browsersOf(array_keys($u['downs']))) {
             continue;
         }
         $ups[$upKey]['pending'] = true;
         $ups[$upKey]['nextPoll'] = $now + $u['poll'];
-        $tesira->send($cmd, function ($ok, $value, $line) use ($upKey, $u, $clients, &$ups, $ws, $fanOut) {
+        $tesira->send($cmd, function ($ok, $value, $line) use ($upKey, $u, &$ups, $reportError, $fanOut) {
             if (!isset($ups[$upKey]) || $ups[$upKey]['token'] !== $u['token']) {
                 return;
             }
@@ -324,12 +368,16 @@ $pollDue = function () use (&$ups, &$subs, &$badCmds, $tesira, $ws, $fanOut) {
             } elseif (strncmp((string)$line, '-', 1) === 0) {
                 // Attribut gibt es bei diesem Block nicht: bis zur nächsten Verbindung nicht mehr fragen
                 $ups[$upKey]['nextPoll'] = INF;
-                foreach (array_keys($clients) as $cid) {
-                    $ws->send($cid, json_encode(['type' => 'error', 'key' => $upKey,
-                        'message' => "Abfrage fehlgeschlagen: $upKey: $line"]));
-                }
+                $reportError($upKey, "Abfrage fehlgeschlagen: $upKey: $line");
             }
         }, true);
+    }
+};
+
+/** Wert zurücksetzen auf "unbekannt" (anderes Gerät) */
+$forgetValues = function () use (&$subs, $deliver) {
+    foreach (array_keys($subs) as $key) {
+        $deliver($key, null);
     }
 };
 
@@ -344,7 +392,7 @@ $attach = function ($key) use (&$subs, &$ups, &$tokens, &$tokenSeq, &$noGroup, &
         $ups[$upKey] = [
             'tag' => $tag, 'attr' => $attr, 'index' => $index, 'token' => $token,
             'rate' => $s['rate'], 'active' => false, 'group' => $group, 'downs' => [], 'idleSince' => null,
-            'value' => null, 'poll' => $s['poll'], 'nextPoll' => 0, 'pending' => false, 'skip' => false,
+            'poll' => $s['poll'], 'nextPoll' => 0, 'pending' => false, 'skip' => false, 'fallback' => false,
         ];
         $tokens[$token] = $upKey;
         $ups[$upKey]['downs'][$key] = $pos;
@@ -384,7 +432,7 @@ $addClient = function ($id, $tag, $attr, $index, $rate, $poll = 0) use (&$subs, 
         }
     }
     if ($id !== WARM && $subs[$key]['value'] !== null) {
-        $ws->send($id, json_encode(['type' => 'value', 'key' => $key, 'value' => $subs[$key]['value']]));
+        $ws->send($id, encode(['type' => 'value', 'key' => $key, 'value' => $subs[$key]['value']]));
     }
     return $key;
 };
@@ -397,6 +445,9 @@ $removeClientFromSub = function ($id, $key) use (&$subs, &$ups) {
     unset($subs[$key]['clients'][$id]);
     $upKey = $subs[$key]['up'];
     if ($upKey === null || !isset($ups[$upKey])) {
+        if (!$subs[$key]['clients']) {
+            unset($subs[$key]);
+        }
         return;
     }
     foreach (array_keys($ups[$upKey]['downs']) as $k) {
@@ -408,26 +459,16 @@ $removeClientFromSub = function ($id, $key) use (&$subs, &$ups) {
 };
 
 /** Tesira-Abos ohne Abnehmer nach LINGER Sekunden abmelden. */
-$cleanupIdle = function () use (&$subs, &$ups, &$tokens, $tesira) {
+$cleanupIdle = function () use (&$ups, $dropUp, $tesira) {
     $now = microtime(true);
     foreach ($ups as $upKey => $u) {
-        if ($u['idleSince'] === null) {
-            continue;
-        }
-        if ($now - $u['idleSince'] < LINGER) {
+        if ($u['idleSince'] === null || $now - $u['idleSince'] < LINGER) {
             continue;
         }
         if ($u['active'] && !$u['poll'] && $tesira->isReady()) {
-            $tesira->send(ttpTag($u['tag']) . ' unsubscribe ' . $u['attr']
-                . ($u['index'] !== '' ? ' ' . $u['index'] : '') . ' ' . $u['token']);
+            $tesira->send(ttpCmd($u['tag'], 'unsubscribe', $u['attr'], $u['index']) . ' ' . $u['token']);
         }
-        foreach (array_keys($u['downs']) as $k) {
-            if (isset($subs[$k]) && empty($subs[$k]['clients'])) {
-                unset($subs[$k]);
-            }
-        }
-        unset($tokens[$u['token']]);
-        unset($ups[$upKey]);
+        $dropUp($upKey);
     }
 };
 
@@ -435,20 +476,14 @@ $tesira->onLog = function ($m) {
     logmsg('[tesira] ' . $m);
 };
 
-$tesira->onStatus = function ($connected) use ($ws, $tesira, &$ups, &$subs, &$tokens, &$startSubscription) {
+$tesira->onStatus = function ($connected) use ($ws, $tesira, &$ups, $dropUp, &$startSubscription) {
     $ws->broadcast(statusMessage($tesira));
     if ($connected) {
         // nach (Wieder-)Verbindung die gebrauchten Subscriptions neu anmelden;
         // nicht mehr gebrauchte (Nachlauf) fallen weg
         foreach (array_keys($ups) as $upKey) {
-            $u = $ups[$upKey];
-            if ($u['idleSince'] !== null) {
-                foreach (array_keys($u['downs']) as $k) {
-                    if (isset($subs[$k]) && empty($subs[$k]['clients'])) {
-                        unset($subs[$k]);
-                    }
-                }
-                unset($tokens[$u['token']], $ups[$upKey]);
+            if ($ups[$upKey]['idleSince'] !== null) {
+                $dropUp($upKey);
                 continue;
             }
             $startSubscription($upKey);
@@ -460,32 +495,38 @@ $tesira->onStatus = function ($connected) use ($ws, $tesira, &$ups, &$subs, &$to
     }
 };
 
-$tesira->onTrouble = function ($reason, $cmd) use (&$safe, &$badCmds, &$ups, &$subs, $ws, $tesira, &$warmSet, &$warmSig, $removeClientFromSub) {
+/** Urteile über den Tesira verwerfen: Es ist ein anderer, oder er hat neu gestartet. */
+$freshStart = function () use (&$safe, &$badCmds, &$noGroup, &$warmSig) {
+    if ($safe || $badCmds) {
+        logmsg('Sicherheitsmodus aufgehoben');
+        $warmSig = null;   // Vorab-Abos wieder anmelden
+    }
+    $safe = false;
+    $badCmds = $noGroup = [];
+};
+
+$tesira->onTrouble = function ($reason, $cmd) use (&$safe, &$badCmds, &$ups, $reportError, &$warmSet, &$warmSig, $removeClientFromSub, $freshStart) {
+    if ($reason === 'lost') {
+        $freshStart();
+        return;
+    }
     if (!$safe) {
         $safe = true;
-        $tesira->maxInFlight = 1;
         foreach (array_keys($warmSet) as $key) {
             $removeClientFromSub(WARM, $key);
         }
         $warmSet = [];
         $warmSig = 'aus';
-        logmsg('Sicherheitsmodus: Tesira kommt nicht mit (' . $reason . '). Ab jetzt keine Vorab-Abos.');
+        logmsg('Sicherheitsmodus: Tesira kommt nicht mit. Ab jetzt keine Vorab-Abos.');
         return;
     }
-    if ($reason === 'timeout' && $cmd !== null && preg_match('/ (subscribe|get) /', $cmd)) {
+    if ($cmd !== null && preg_match('/ (subscribe|get) /', $cmd)) {
+        $cmd = bareCmd($cmd);
         $badCmds[$cmd] = true;
         logmsg('Befehl wird nicht mehr gesendet (keine Antwort vom Tesira): ' . $cmd);
         foreach ($ups as $upKey => $u) {
-            if (($u['poll'] ? getCmd($u) : subscribeCmd($u)) !== $cmd) {
-                continue;
-            }
-            $msg = json_encode(['type' => 'error', 'key' => $upKey, 'message' => "Keine Antwort vom Tesira: $cmd"]);
-            foreach (array_keys($u['downs']) as $key) {
-                foreach (array_keys(isset($subs[$key]) ? $subs[$key]['clients'] : []) as $cid) {
-                    if ($cid !== WARM) {
-                        $ws->send($cid, $msg);
-                    }
-                }
+            if (($u['poll'] ? getCmd($u) : bareCmd(subscribeCmd($u))) === $cmd) {
+                $reportError($upKey, "Keine Antwort vom Tesira: $cmd");
             }
         }
     }
@@ -512,29 +553,30 @@ $ws->onClose = function ($id) use (&$subs, $removeClientFromSub, $ws) {
 /**
  * Vorab-Abos: alle bedienbaren Werte der aktiven Oberfläche (ohne Meter) werden
  * gleich nach dem Start abonniert, damit jede Seite sofort mit Werten erscheint.
- * Liest data/canvas/active.txt und <name>.layout.json; bei Änderung neu.
+ * Liest data/canvas/active.txt und <name>.layout.json; null, wenn sich nichts geändert hat.
  */
-function warmKeys()
+function warmKeys($knownSig)
 {
+    clearstatcache();
     $dir = Settings::dataDir() . '/canvas';
     $name = is_file("$dir/active.txt") ? trim((string)file_get_contents("$dir/active.txt")) : '';
     $file = "$dir/$name.layout.json";
     if ($name === '' || !is_file($file)) {
-        return [[], null, []];
+        return $knownSig === '' ? null : [[], '', []];
     }
-    $sig = $file . '@' . filemtime($file);
+    $sig = $file . '@' . filemtime($file) . '/' . fileinode($file);   // Speichern legt die Datei neu an
+    if ($sig === $knownSig) {
+        return null;
+    }
     $data = json_decode((string)file_get_contents($file), true);
     $out = [];
     $groupOk = [];
     $meters = [];
-    $clean = function ($i) {
-        return trim(preg_replace('/\s+/', ' ', preg_replace('/[^0-9 ]/', '', (string)$i)));
-    };
     foreach (isset($data['views']) ? $data['views'] : [] as $v) {
         foreach (isset($v['objects']) ? $v['objects'] : [] as $o) {
             $t = isset($o['t']) ? $o['t'] : '';
-            $tag = isset($o['tag']) ? trim((string)$o['tag']) : '';
-            $attr = isset($o['attr']) ? preg_replace('/[^A-Za-z0-9_]/', '', $o['attr']) : '';
+            $tag = textField($o, 'tag');
+            $attr = cleanAttr(textField($o, 'attr'));
             if ($t === 'meter' && $tag !== '') {
                 $meters[$tag] = true;
             }
@@ -563,7 +605,7 @@ function warmKeys()
                 }
                 continue;
             }
-            $idx = $t === 'grid' ? '' : $clean(isset($o['ch']) ? $o['ch'] : '');
+            $idx = $t === 'grid' ? '' : cleanIndex(textField($o, 'ch'));
             $out[makeKey($tag, $attr, $idx)] = [$tag, $attr, $idx, $poll];
         }
     }
@@ -578,11 +620,11 @@ function warmKeys()
 $warmSig = null;
 $warmSet = [];
 $refreshWarm = function () use (&$warmSig, &$warmSet, &$safe, &$groupOk, $addClient, $removeClientFromSub, &$meterRate) {
-    list($keys, $sig, $groups) = warmKeys();
-    if ($sig === $warmSig) {
+    $new = warmKeys($warmSig);
+    if ($new === null) {
         return;
     }
-    $warmSig = $sig;
+    list($keys, $warmSig, $groups) = $new;
     $groupOk = $groups;
     if ($safe) {
         return;
@@ -601,33 +643,37 @@ $refreshWarm = function () use (&$warmSig, &$warmSet, &$safe, &$groupOk, $addCli
     logmsg('Vorab-Abos: ' . count($keys) . ' Werte der aktiven Oberfläche');
 };
 
-$ws->onMessage = function ($id, $text) use (
-    $ws, $tesira, &$meterRate, &$allowRaw, &$ups, &$subs, $addClient, $removeClientFromSub
+/** Schlüssel => Zeitpunkt: nach dem Setzen den tatsächlichen Wert noch einmal melden */
+$confirm = [];
+
+$handleMessage = function ($id, array $msg) use (
+    $ws, $tesira, &$meterRate, &$allowRaw, &$ups, &$subs, &$confirm, $addClient, $removeClientFromSub
 ) {
-    $msg = json_decode($text, true);
-    if (!is_array($msg) || !isset($msg['type'])) {
-        return;
-    }
-    $tag = cleanPart(isset($msg['tag']) ? $msg['tag'] : '');
-    $attr = preg_replace('/[^A-Za-z0-9_]/', '', isset($msg['attr']) ? $msg['attr'] : '');
-    $index = preg_replace('/[^0-9 ]/', '', (string)(isset($msg['index']) ? $msg['index'] : ''));
-    $index = trim(preg_replace('/\s+/', ' ', $index));
-    $reqId = isset($msg['id']) ? $msg['id'] : null;
+    $type = textField($msg, 'type');
+    $tag = textField($msg, 'tag');
+    $attr = cleanAttr(textField($msg, 'attr'));
+    $index = cleanIndex(textField($msg, 'index'));
+    $reqId = isset($msg['id']) && is_scalar($msg['id']) ? $msg['id'] : null;
 
     $reply = function ($ok, $value, $line) use ($ws, $id, $reqId) {
         if ($reqId !== null) {
-            $ws->send($id, json_encode(['type' => 'result', 'id' => $reqId, 'ok' => $ok, 'value' => $value, 'line' => $line]));
+            $ws->send($id, encode(['type' => 'result', 'id' => $reqId, 'ok' => $ok, 'value' => $value, 'line' => $line]));
         } elseif (!$ok) {
-            $ws->send($id, json_encode(['type' => 'error', 'message' => $line]));
+            $ws->send($id, encode(['type' => 'error', 'message' => $line]));
         }
     };
+    if (in_array($type, ['subscribe', 'unsubscribe', 'set', 'get'], true) && ($tag === '' || $attr === '')) {
+        $reply(false, null, 'Instance Tag oder Attribut fehlt');
+        return;
+    }
 
-    switch ($msg['type']) {
+    switch ($type) {
+        case 'ping':
+            $ws->send($id, '{"type":"pong"}');
+            break;
+
         case 'subscribe':
-            if ($tag === '' || $attr === '') {
-                return;
-            }
-            $rate = isset($msg['rate']) ? max(20, (int)$msg['rate']) : $meterRate;
+            $rate = isset($msg['rate']) ? max(20, (int)textField($msg, 'rate')) : $meterRate;
             $addClient($id, $tag, $attr, $index, $rate, !empty($msg['poll']) ? pollInterval($msg['poll']) : 0);
             break;
 
@@ -636,49 +682,90 @@ $ws->onMessage = function ($id, $text) use (
             break;
 
         case 'set':
-            if ($tag === '' || $attr === '' || !array_key_exists('value', $msg)) {
+            if (!isset($msg['value']) || !is_scalar($msg['value'])) {
+                $reply(false, null, 'Wert fehlt');
                 return;
             }
-            $cmd = ttpTag($tag) . ' set ' . $attr . ($index !== '' ? ' ' . $index : '') . ' ' . ttpValue($msg['value']);
+            $cmd = ttpCmd($tag, 'set', $attr, $index) . ' ' . ttpValue($msg['value']);
             if ($attr === 'delay') {
                 // "delay" ist nur lesbar; gesetzt wird Einheit und Wert zusammen
                 $cmd = ttpTag($tag) . ' set unitsDelay {"units":MILLISECOND "delay":' . (float)$msg['value'] . '}';
             }
             $key = makeKey($tag, $attr, $index);
-            if (isset($ups[$key]) && $ups[$key]['poll']) {
-                // Kein Abo, also meldet der Tesira die Änderung nicht: danach gleich nachfragen
+            $poll = isset($ups[$key]) && $ups[$key]['poll'];
+            if ($poll) {
                 $ups[$key]['skip'] = $ups[$key]['pending'];
-                $tesira->send($cmd, function ($ok, $value, $line) use ($reply, $key, &$ups, &$subs) {
-                    $reply($ok, $value, $line);
-                    if (isset($ups[$key]) && $ups[$key]['nextPoll'] !== INF) {
-                        $ups[$key]['nextPoll'] = microtime(true) + 0.5;
-                    }
-                    if (isset($subs[$key])) {
-                        $subs[$key]['value'] = null;   // Browser zeigt den Wunschwert: Antwort in jedem Fall weitergeben
-                    }
-                });
-                break;
             }
-            $tesira->send($cmd, $reply);
+            $tesira->control($cmd, function ($ok, $value, $line) use ($reply, $key, $poll, &$ups, &$subs, &$confirm) {
+                $reply($ok, $value, $line);
+                if (!$ok) {
+                    return;
+                }
+                if (!$poll) {
+                    // Begrenzt der Tesira den Wert auf den bisherigen, meldet er nichts: selbst nachreichen
+                    $confirm[$key] = microtime(true) + 1;
+                    return;
+                }
+                // Kein Abo, also meldet der Tesira die Änderung nicht: danach gleich nachfragen
+                if (isset($ups[$key]) && $ups[$key]['nextPoll'] !== INF) {
+                    $ups[$key]['nextPoll'] = microtime(true) + 0.5;
+                }
+                if (isset($subs[$key])) {
+                    $subs[$key]['value'] = null;   // Browser zeigt den Wunschwert: Antwort in jedem Fall weitergeben
+                }
+            }, $key);
             break;
 
         case 'get':
-            if ($tag === '' || $attr === '') {
+            $tesira->send(ttpCmd($tag, 'get', $attr, $index), $reply);
+            break;
+
+        case 'preset':
+            $preset = (int)textField($msg, 'preset');
+            $name = textField($msg, 'name');
+            if ($preset < 1 && $name === '') {
+                $reply(false, null, 'Preset fehlt');
                 return;
             }
-            $tesira->send(ttpTag($tag) . ' get ' . $attr . ($index !== '' ? ' ' . $index : ''), $reply);
+            $tesira->control($preset > 0 ? "DEVICE recallPreset $preset"
+                : 'DEVICE recallPresetByName ' . ttpString($name), $reply);
             break;
 
         case 'raw':
             if (!$allowRaw) {
-                $reply(false, null, 'Rohe Befehle sind deaktiviert (ALLOW_RAW=0)');
+                $reply(false, null, 'Die TTP-Konsole ist in den Einstellungen abgeschaltet');
                 return;
             }
-            $cmd = cleanPart(isset($msg['cmd']) ? $msg['cmd'] : '');
-            if ($cmd !== '') {
-                $tesira->send($cmd, $reply);
-            }
+            $tesira->control(textField($msg, 'cmd'), $reply);
             break;
+    }
+};
+
+$ws->onMessage = function ($id, $text) use ($handleMessage) {
+    $msg = json_decode($text, true);
+    if (!is_array($msg)) {
+        return;
+    }
+    try {
+        $handleMessage($id, $msg);
+    } catch (Throwable $e) {
+        // Eine kaputte Nachricht darf nicht die Verbindung aller Geräte beenden
+        logmsg('Nachricht nicht verarbeitet: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+    }
+};
+
+/** Tatsächliche Werte nach dem Setzen nachreichen (siehe $confirm) */
+$confirmDue = function () use (&$confirm, &$subs, &$ups, $deliver) {
+    $now = microtime(true);
+    foreach ($confirm as $key => $at) {
+        if ($now < $at) {
+            continue;
+        }
+        unset($confirm[$key]);
+        $up = isset($subs[$key]) ? $subs[$key]['up'] : null;
+        if ($up !== null && isset($ups[$up]) && $ups[$up]['active'] && $subs[$key]['value'] !== null) {
+            $deliver($key, $subs[$key]['value'], true);
+        }
     }
 };
 
@@ -696,29 +783,39 @@ if (function_exists('pcntl_signal')) {
 $nextSettingsCheck = 0;
 while ($running) {
     if (microtime(true) >= $nextSettingsCheck) {
+        $nextSettingsCheck = microtime(true) + 2;
         $refreshWarm();
         $cleanupIdle();
-    }
-    // geänderte Einstellungen übernehmen
-    if (microtime(true) >= $nextSettingsCheck) {
-        $nextSettingsCheck = microtime(true) + 2;
-        $m = Settings::mtime();
-        if ($m !== $settingsMtime) {
-            $settingsMtime = $m;
+        // geänderte Einstellungen übernehmen
+        $stamp = Settings::stamp();
+        if ($stamp !== $settingsStamp) {
+            $settingsStamp = $stamp;
             $settings = Settings::load();
-            $meterRate = $settings['meterRate'];
             $allowRaw = $settings['allowRaw'];
             logmsg('Einstellungen neu geladen');
-            if ($tesira->setTarget($settings['tesiraHost'], $settings['tesiraPort'])) {
+            $newRate = $settings['meterRate'] !== $meterRate;
+            if ($newRate) {
+                $meterRate = $settings['meterRate'];
                 foreach (array_keys($ups) as $upKey) {
-                    $ups[$upKey]['active'] = false;
+                    $ups[$upKey]['rate'] = $meterRate;
                 }
+                foreach (array_keys($subs) as $key) {
+                    $subs[$key]['rate'] = $meterRate;
+                }
+            }
+            if ($tesira->setTarget($settings['tesiraHost'], $settings['tesiraPort'])) {
+                $freshStart();
+                $forgetValues();
                 $ws->broadcast(statusMessage($tesira));
+            } elseif ($newRate) {
+                $tesira->reconnectNow();   // meldet alle Abos mit der neuen Rate an
             }
         }
     }
     $pollDue();
+    $confirmDue();
     $tesira->tick();
+    $ws->tick();
 
     $read = $ws->getStreams();
     $write = $ws->getWriteStreams();

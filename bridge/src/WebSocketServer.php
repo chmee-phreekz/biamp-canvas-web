@@ -2,11 +2,22 @@
 /**
  * Minimaler WebSocket-Server (RFC 6455) ohne externe Bibliotheken.
  * Nur Textnachrichten, wird aus der Hauptschleife (stream_select) bedient.
+ *
+ * - nimmt Verbindungen nur von der eigenen Webseite an (Origin), sonst könnte jede
+ *   beliebige Internetseite im Browser eines Nutzers den Tesira bedienen
+ * - fragt regelmäßig nach (Ping) und trennt Geräte, die nicht mehr antworten
  */
 class WebSocketServer
 {
+    const MAX_MESSAGE = 65536;       // größte Nachricht eines Browsers
+    const MAX_BACKLOG = 4194304;     // so viel Ungesendetes je Browser, dann trennen
+    const PING_INTERVAL = 30;
+    const TIMEOUT = 90;              // s ohne Lebenszeichen
+    const HANDSHAKE_TIMEOUT = 10;
+
     private $server;
-    /** @var array<int, array> id => [stream, buffer, handshakeDone, peer, fragments] */
+    private $nextPing = 0;
+    /** @var array<int, array> id => [stream, buffer, open, fragments, out, seen] */
     private $clients = [];
     private $nextId = 1;
 
@@ -53,13 +64,13 @@ class WebSocketServer
     public function handleReadable($stream)
     {
         if ($stream === $this->server) {
-            $conn = @stream_socket_accept($this->server, 0, $peer);
+            $conn = @stream_socket_accept($this->server, 0);
             if ($conn) {
                 stream_set_blocking($conn, false);
                 $id = $this->nextId++;
                 $this->clients[$id] = [
                     'stream' => $conn, 'buffer' => '', 'open' => false,
-                    'peer' => $peer, 'fragments' => '', 'out' => '',
+                    'fragments' => '', 'out' => '', 'seen' => microtime(true),
                 ];
             }
             return true;
@@ -104,6 +115,23 @@ class WebSocketServer
         }
     }
 
+    /** Regelmäßig aufrufen: Pings schicken, tote Verbindungen trennen. */
+    public function tick()
+    {
+        $now = microtime(true);
+        if ($now < $this->nextPing) {
+            return;
+        }
+        $this->nextPing = $now + self::PING_INTERVAL;
+        foreach ($this->clients as $id => $c) {
+            if ($now - $c['seen'] > ($c['open'] ? self::TIMEOUT : self::HANDSHAKE_TIMEOUT)) {
+                $this->close($id);
+            } elseif ($c['open']) {
+                $this->write($id, self::encodeFrame('', 0x9));
+            }
+        }
+    }
+
     /** Streams mit ausstehenden Schreibdaten. */
     public function getWriteStreams()
     {
@@ -130,7 +158,7 @@ class WebSocketServer
     {
         $this->clients[$id]['out'] .= $data;
         // Langsamer Client (z. B. eingeschlafenes Tablet): nicht unbegrenzt puffern
-        if (strlen($this->clients[$id]['out']) > 4 * 1048576) {
+        if (strlen($this->clients[$id]['out']) > self::MAX_BACKLOG) {
             $this->close($id);
             return;
         }
@@ -168,6 +196,7 @@ class WebSocketServer
             return;
         }
         $c['buffer'] .= $data;
+        $c['seen'] = microtime(true);
 
         if (!$c['open']) {
             $end = strpos($c['buffer'], "\r\n\r\n");
@@ -180,8 +209,9 @@ class WebSocketServer
             }
             $head = substr($c['buffer'], 0, $end);
             $c['buffer'] = (string)substr($c['buffer'], $end + 4);
-            if (!preg_match('/^Sec-WebSocket-Key:\s*(\S+)/mi', $head, $m)) {
-                @fwrite($c['stream'], "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+            $isWs = preg_match('/^Sec-WebSocket-Key:\s*(\S+)/mi', $head, $m);
+            if (!$isWs || !self::originAllowed($head)) {
+                @fwrite($c['stream'], 'HTTP/1.1 ' . ($isWs ? '403 Forbidden' : '400 Bad Request') . "\r\nContent-Length: 0\r\n\r\n");
                 unset($c);
                 $this->close($id);
                 return;
@@ -223,6 +253,11 @@ class WebSocketServer
                 $this->write($id, self::encodeFrame($payload, 0xA));
             } elseif ($opcode === 0x1 || $opcode === 0x0 || $opcode === 0x2) {
                 $c['fragments'] .= $payload;
+                if (strlen($c['fragments']) > self::MAX_MESSAGE) {
+                    unset($c);
+                    $this->close($id);
+                    return;
+                }
                 if ($fin) {
                     $text = $c['fragments'];
                     $c['fragments'] = '';
@@ -233,6 +268,19 @@ class WebSocketServer
             }
         }
         unset($c);
+    }
+
+    /**
+     * Kommt die Anfrage von einer Seite dieses Servers? Verglichen wird nur der Rechnername,
+     * damit Reverse-Proxys mit anderem Port gehen. Ohne Origin (kein Browser) erlaubt.
+     */
+    private static function originAllowed($head)
+    {
+        if (!preg_match('/^Origin:\s*(\S+)/mi', $head, $m)) {
+            return true;
+        }
+        preg_match_all('/^(?:X-Forwarded-)?Host:\s*(.+?)\s*$/mi', $head, $h);
+        return RequestGuard::sameHost($m[1], explode(',', implode(',', $h[1])));
     }
 
     /**
@@ -265,20 +313,15 @@ class WebSocketServer
             $plen = unpack('J', substr($buf, 2, 8))[1];
             $off = 10;
         }
-        if ($plen > 1048576) {
+        // Browser maskieren immer (RFC 6455, 5.1); 64-Bit-Längen können negativ ankommen
+        if (!$masked || $plen < 0 || $plen > self::MAX_MESSAGE) {
             return false;
         }
-        $maskLen = $masked ? 4 : 0;
-        if ($len < $off + $maskLen + $plen) {
+        if ($len < $off + 4 + $plen) {
             return null;
         }
-        $payload = substr($buf, $off + $maskLen, $plen);
-        if ($masked) {
-            $mask = substr($buf, $off, 4);
-            $payload = $payload ^ str_repeat($mask, intdiv($plen, 4) + 1);
-            $payload = substr($payload, 0, $plen);
-        }
-        $buf = (string)substr($buf, $off + $maskLen + $plen);
+        $payload = substr($buf, $off + 4, $plen) ^ str_repeat(substr($buf, $off, 4), intdiv($plen, 4) + 1);
+        $buf = (string)substr($buf, $off + 4 + $plen);
         return [$fin, $opcode, $payload];
     }
 

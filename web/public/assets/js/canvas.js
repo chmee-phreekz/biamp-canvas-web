@@ -9,77 +9,14 @@
 
     var METER_LOW = -64, METER_HIGH = 36;
 
-    function el(tag, cls, parent, text) {
-        var e = document.createElement(tag);
-        if (cls) { e.className = cls; }
-        if (text !== undefined && text !== null) { e.textContent = text; }
-        if (parent) { parent.appendChild(e); }
-        return e;
-    }
-    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    var el = global.UI.el, clamp = global.UI.clamp, toBool = global.UI.toBool, onDrag = global.UI.onDrag, Throttle = global.UI.Throttle;
     function fmt(v, digits) {
         if (typeof v !== 'number' || isNaN(v)) { return '–'; }
         return v.toFixed(digits === undefined ? 1 : digits);
     }
-    function addClass(e, c) { if ((' ' + e.className + ' ').indexOf(' ' + c + ' ') < 0) { e.className += ' ' + c; } }
-    function removeClass(e, c) { e.className = (' ' + e.className + ' ').replace(' ' + c + ' ', ' ').replace(/^\s+|\s+$/g, ''); }
-    function toggleClass(e, c, on) { if (on) { addClass(e, c); } else { removeClass(e, c); } }
-
-    /** Pointer-Ereignisse vereinheitlichen (Maus, Touch). */
-    function onDrag(target, handlers) {
-        function point(ev) {
-            var t = ev.touches && ev.touches.length ? ev.touches[0] : (ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev);
-            return { x: t.clientX, y: t.clientY };
-        }
-        var active = false;
-        function down(ev) {
-            if (ev.button !== undefined && ev.button !== 0 && !ev.touches) { return; }
-            ev.preventDefault();
-            active = true;
-            handlers.start(point(ev));
-            document.addEventListener('mousemove', move);
-            document.addEventListener('mouseup', up);
-            document.addEventListener('touchmove', move, { passive: false });
-            document.addEventListener('touchend', up);
-            document.addEventListener('touchcancel', up);
-        }
-        function move(ev) {
-            if (!active) { return; }
-            ev.preventDefault();
-            handlers.move(point(ev));
-        }
-        function up(ev) {
-            if (!active) { return; }
-            active = false;
-            handlers.end(point(ev));
-            document.removeEventListener('mousemove', move);
-            document.removeEventListener('mouseup', up);
-            document.removeEventListener('touchmove', move);
-            document.removeEventListener('touchend', up);
-            document.removeEventListener('touchcancel', up);
-        }
-        target.addEventListener('mousedown', down);
-        target.addEventListener('touchstart', down, { passive: false });
-        return function () { up({}); };
-    }
-
-    /** Werte gedrosselt senden (max. alle 50 ms, letzter Wert immer). */
-    function Throttle(fn) {
-        this.fn = fn; this.last = 0; this.timer = null; this.value = null;
-    }
-    Throttle.prototype.push = function (v) {
-        var self = this, now = Date.now();
-        this.value = v;
-        if (now - this.last >= 50) { this.flush(); }
-        else if (!this.timer) { this.timer = setTimeout(function () { self.flush(); }, 50 - (now - this.last)); }
-    };
-    Throttle.prototype.flush = function () {
-        if (this.timer) { clearTimeout(this.timer); this.timer = null; }
-        if (this.value === null) { return; }
-        this.last = Date.now();
-        this.fn(this.value);
-        this.value = null;
-    };
+    function addClass(e, c) { e.classList.add(c); }
+    function removeClass(e, c) { e.classList.remove(c); }
+    function toggleClass(e, c, on) { if (on) { e.classList.add(c); } else { e.classList.remove(c); } }
 
     /* ------------------------------------------------------------------ */
 
@@ -154,7 +91,7 @@
         }, { passive: false });
         render();
         var unsub = ctx.bind(o, function (v) {
-            if (!dragging && typeof v === 'number') { value = v; render(); }
+            if (!dragging && (typeof v === 'number' || v === null)) { value = v; render(); }
         });
         return function () { stopDrag(); unsub(); };
     };
@@ -175,7 +112,7 @@
             ctx.conn.set(o.tag, o.attr, o.ch, state);
         });
         render();
-        return ctx.bind(o, function (v) { state = (v === true || v === 'true' || v === 1); render(); });
+        return ctx.bind(o, function (v) { state = toBool(v); render(); });
     };
 
     /* Taster: ruft ein Preset auf (o.preset = ID oder o.presetName); ohne Zuordnung ohne Funktion */
@@ -183,22 +120,18 @@
         el('span', 'cv-label', node, o.cap || '');
         var preset = parseInt(o.preset, 10);
         if (preset > 0 || o.presetName) {
-            var timer = null, cmd = 'DEVICE recallPreset ' + preset;
-            if (!(preset > 0)) {
-                // aus der Canvas-Datei: Name statt ID (die IDs dort weichen von denen im Tesira ab)
-                preset = String(o.presetName);
-                cmd = 'DEVICE recallPresetByName "' + preset.replace(/["\\\r\n]/g, '') + '"';
-            }
+            // aus der Canvas-Datei: Name statt ID (die IDs dort weichen von denen im Tesira ab)
+            var timer = null, label = 'Preset ' + (preset > 0 ? preset : o.presetName);
             node.setAttribute('role', 'button');
-            node.title = 'Preset ' + preset;
+            node.title = label;
             node.addEventListener('click', function () {
                 removeClass(node, 'is-error');
                 addClass(node, 'is-on');
                 clearTimeout(timer);
                 timer = setTimeout(function () { removeClass(node, 'is-on'); }, 700);
-                ctx.conn.raw(cmd, function (ok, value, line) {
+                ctx.conn.preset(preset, String(o.presetName || ''), function (ok, value, line) {
                     toggleClass(node, 'is-error', !ok);
-                    node.title = ok ? 'Preset ' + preset : 'Preset ' + preset + ': ' + (line || tr('nicht ausgeführt'));
+                    node.title = ok ? label : label + ': ' + (line || tr('nicht ausgeführt'));
                 });
             });
             return function () { clearTimeout(timer); };
@@ -238,7 +171,7 @@
             down.addEventListener('click', function () { commit((value === null ? min : value) - step); });
         }
         render();
-        return ctx.bind(o, function (v) { if (typeof v === 'number') { value = v; render(); } });
+        return ctx.bind(o, function (v) { if (typeof v === 'number' || v === null) { value = v; render(); } });
     }
     builders.edit = function (o, node, ctx) { return numberField(o, node, ctx, false); };
     builders.editspin = function (o, node, ctx) { return numberField(o, node, ctx, true); };
@@ -269,6 +202,7 @@
         render();
         ctx.onFrame(function () { if (dirty) { dirty = false; render(); } });
         return ctx.bind(o, function (v) {
+            if (v === null) { value = peakVal = null; dirty = true; }
             if (typeof v !== 'number') { return; }
             value = v;
             var now = Date.now();
@@ -340,17 +274,16 @@
             }
         }
         function show(cell, on) {
-            removeClass(cell, 'is-unknown');
-            toggleClass(cell, 'is-on', on);
+            toggleClass(cell, 'is-unknown', on === null);
+            toggleClass(cell, 'is-on', on === true);
         }
-        function isOn(v) { return v === true || v === 'true' || v === 1; }
 
         if (mx.mode === 'router') {
             var sel = [];
             for (c = 0; c < C; c++) {
                 (function (c) {
                     sel[c] = null;
-                    function render() { for (var r2 = 0; r2 < R; r2++) { show(cells[r2][c], sel[c] === r2 + 1); } }
+                    function render() { for (var r2 = 0; r2 < R; r2++) { show(cells[r2][c], sel[c] === null ? null : sel[c] === r2 + 1); } }
                     for (var r1 = 0; r1 < R; r1++) {
                         (function (r1) {
                             cells[r1][c].addEventListener('click', function () {
@@ -361,7 +294,7 @@
                         })(r1);
                     }
                     unsubs.push(ctx.bind({ tag: o.tag, attr: o.attr, ch: String(c + 1) }, function (v) {
-                        sel[c] = typeof v === 'number' ? v : parseInt(v, 10) || 0;
+                        sel[c] = v === null ? null : parseInt(v, 10) || 0;
                         render();
                     }));
                 })(c);
@@ -377,7 +310,7 @@
                             ctx.conn.set(o.tag, o.attr, idx, state);
                         });
                         unsubs.push(ctx.bind({ tag: o.tag, attr: o.attr, ch: idx, poll: o.poll }, function (v) {
-                            state = isOn(v);
+                            state = toBool(v);
                             show(cell, state);
                         }));
                     })(cells[r][c], mx.mode === 'auto' ? String(r + 1) : (r + 1) + ' ' + (c + 1));
@@ -392,7 +325,7 @@
         el('span', 'cv-lamp-dot', node);
         if (o.attr === 'peak' || o.attr === 'activeLED') { addClass(node, 'is-alert'); }
         if (o.cap) { el('span', 'cv-label', node, o.cap); }
-        return ctx.bind(o, function (v) { toggleClass(node, 'is-on', v === true || v === 'true' || v === 1); });
+        return ctx.bind(o, function (v) { toggleClass(node, 'is-on', toBool(v)); });
     };
 
     /* Im Tesira Text Protocol nicht erreichbar (z. B. Threshold des Kompressors): nur Platzhalter */
@@ -617,8 +550,14 @@
             if (o.tag) { node.setAttribute('data-tag', o.tag + (o.ch ? ' ' + o.ch : '')); }
             node.title = o.tag ? o.tag + (o.attr ? ' ' + o.attr : '') + (o.ch ? ' ' + o.ch : '') : '';
             if (o.na) { node.title = (o.tag ? o.tag + ': ' : '') + tr('im Tesira Text Protocol nicht verfügbar'); }
-            var c = b(o, node, ctx);
-            if (typeof c === 'function') { this.cleanup.push(c); }
+            try {
+                var c = b(o, node, ctx);
+                if (typeof c === 'function') { this.cleanup.push(c); }
+            } catch (e) {
+                // Ein fehlerhaftes Element (z. B. aus einem von Hand bearbeiteten Layout) darf die Seite nicht leeren
+                addClass(node, 'is-na');
+                node.title = tr('Element nicht darstellbar') + ': ' + e.message;
+            }
         }
         if (ctx.optimized) {
             fitLabels(layer);
@@ -641,6 +580,5 @@
     }
 
     CanvasApp.builders = builders;   // canvas-graph.js ergänzt die Kurven
-    CanvasApp.el = el;
     global.CanvasApp = CanvasApp;
 })(window);

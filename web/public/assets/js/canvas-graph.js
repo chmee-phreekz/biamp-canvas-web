@@ -10,7 +10,7 @@
     'use strict';
 
     var POLL = 20, F1 = 20, F2 = 20000, POINTS = 160, NS = 'http://www.w3.org/2000/svg';
-    var el = global.CanvasApp.el;
+    var el = global.UI.el;
 
     function db(x) { return 10 * Math.log(Math.max(x, 1e-12)) / Math.LN10; }   // Leistung -> dB
 

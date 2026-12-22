@@ -6,6 +6,8 @@
  *
  * Reihenfolge: Datei > Umgebungsvariable > Standardwert
  */
+require_once __DIR__ . '/Files.php';
+
 class Settings
 {
     public static function file()
@@ -61,17 +63,20 @@ class Settings
         return self::normalize($s);
     }
 
-    public static function mtime()
+    /** Kennung des gespeicherten Standes; ändert sich mit jedem Speichern, auch in derselben Sekunde. */
+    public static function stamp()
     {
-        clearstatcache(true, self::file());
-        $t = @filemtime(self::file());
-        return $t === false ? 0 : $t;
+        clearstatcache();
+        $s = @stat(self::file());
+        return $s ? $s['mtime'] . '/' . $s['ino'] . '/' . $s['size'] : '';
     }
 
     /** Prüft Eingaben. Gibt [bereinigte Werte, Fehlerliste] zurück. */
     public static function validate(array $in)
     {
         $errors = [];
+        // Formularfelder können Listen sein (feld[]=…): wie leer behandeln
+        $in = array_filter($in, 'is_scalar');
         $host = trim((string)(isset($in['tesiraHost']) ? $in['tesiraHost'] : ''));
         if ($host !== '' && !filter_var($host, FILTER_VALIDATE_IP)
             && !preg_match('/^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))*$/', $host)) {
@@ -105,16 +110,8 @@ class Settings
     public static function save(array $s)
     {
         $s = self::normalize($s);
-        $dir = dirname(self::file());
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
-            return false;
-        }
-        $tmp = self::file() . '.tmp';
         $json = json_encode($s, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if (@file_put_contents($tmp, $json . "\n") === false) {
-            return false;
-        }
-        return @rename($tmp, self::file());
+        return Files::write(self::file(), $json . "\n");
     }
 
     private static function normalize(array $s)

@@ -13,7 +13,8 @@ Tested with Tesira SERVER-IO, firmware 5.7.
 > only to indicate compatibility.
 
 > There is no login. Anyone who can reach the page can control the Tesira, so run it on a
-> trusted local network only.
+> trusted local network only. Requests from other websites are rejected; a reverse proxy in front
+> must therefore pass on the original `Host` header.
 
 ## Pages
 
@@ -79,7 +80,7 @@ Telnet (TTP, port 23) must be enabled on the Tesira. Create a `docker-compose.ym
 ```yaml
 services:
   tesira-web:
-    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.6
+    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.7
     container_name: tesira-web
     ports:
       - "8080:80"
@@ -117,8 +118,24 @@ From a checkout, `docker compose up -d --build` builds the image locally. To try
 device, run `docker compose --profile sim up -d --build` and set the host to `simulator` and
 the port to `2323`.
 
+- Tests need only PHP: `php tests/web.php` (files, pages) and `php tests/bridge.php` (bridge
+  against the simulator, about 30 seconds). GitHub Actions runs both before it builds the image.
 - Every change on `main` raises `VERSION`; GitHub Actions then builds the image and the tag.
 - UI texts are written in German in the code. English translations are in
   `bridge/src/lang/en.php` and `web/public/assets/js/i18n.js`.
 - The `.bcv` and `.tmf` formats are undocumented. The readers in `web/lib/` were derived from
   sample files, so files from other Tesira versions may be read incompletely.
+
+## License
+
+Released under the [MIT License](LICENSE), Copyright (c) 2026 chmee-phreekz. You may use, change,
+distribute and sell the software as long as the copyright and license notice is kept. It is
+provided "as is", without warranty or liability.
+
+The MIT License does not cover:
+
+- **Biamp names, trademarks and logo**, including the logo and icon images in
+  `web/public/assets/img/` and `web/public/favicon.ico`. They belong to their respective owners,
+  and this project grants no rights to them.
+- **Fonts** in `web/public/assets/fonts/`. They stay under the SIL Open Font License 1.1; the
+  license text is in each font folder.

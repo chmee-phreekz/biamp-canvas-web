@@ -121,10 +121,10 @@ class Themes
      */
     public static function handleQuery()
     {
-        if (!isset($_GET['theme']) || headers_sent()) {
+        if (!isset($_GET['theme']) || !is_string($_GET['theme']) || headers_sent()) {
             return;
         }
-        $id = (string)$_GET['theme'];
+        $id = $_GET['theme'];
         if ($id === '' || $id === 'default') {
             setcookie(self::COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'samesite' => 'Lax']);
             unset($_COOKIE[self::COOKIE]);
@@ -137,7 +137,7 @@ class Themes
     /** Aktives Theme: Cookie des Geräts > Einstellung > Fallback. */
     public static function current(array $settings, $ignoreCookie = false)
     {
-        $cookie = (!$ignoreCookie && isset($_COOKIE[self::COOKIE])) ? (string)$_COOKIE[self::COOKIE] : '';
+        $cookie = !$ignoreCookie && isset($_COOKIE[self::COOKIE]) ? $_COOKIE[self::COOKIE] : '';
         if (self::validId($cookie) && self::get($cookie)) {
             return self::get($cookie);
         }
@@ -176,14 +176,15 @@ class Themes
             : '<a class="logo" href="' . self::h($href) . '" title="' . t('Bedienung') . '" aria-label="' . t('Bedienung') . '">' . $img . '</a>';
     }
 
-    /** <link>-Tags für den <head>. $v = Cache-Version für app.css. */
-    public static function headTags(array $settings, $v)
+    /** <link>-Tags für den <head>. $v = Cache-Version, $css = Dateien aus assets/css. */
+    public static function headTags(array $settings, $v, array $css)
     {
         $t = self::current($settings);
         $out = self::iconTags($v)
-             . '<link rel="stylesheet" href="assets/fonts/fonts.css' . self::h($v) . '">' . "\n"
-             . '<link rel="stylesheet" href="assets/css/tokens.css' . self::h($v) . '">' . "\n"
-             . '<link rel="stylesheet" href="assets/css/app.css' . self::h($v) . '">' . "\n";
+             . '<link rel="stylesheet" href="assets/fonts/fonts.css' . self::h($v) . '">' . "\n";
+        foreach ($css as $file) {
+            $out .= '<link rel="stylesheet" href="assets/css/' . $file . self::h($v) . '">' . "\n";
+        }
         if ($t) {
             $out .= '<meta name="color-scheme" content="' . ($t['mode'] === 'light' ? 'light' : 'dark') . '">' . "\n"
                   . '<link rel="stylesheet" id="theme-css" href="' . self::h($t['url']) . '">' . "\n";
@@ -205,7 +206,7 @@ class Themes
     public static function pickerHtml(array $settings)
     {
         $cur = self::current($settings);
-        $cookie = isset($_COOKIE[self::COOKIE]) && self::get((string)$_COOKIE[self::COOKIE]);
+        $cookie = isset($_COOKIE[self::COOKIE]) && self::validId($_COOKIE[self::COOKIE]) && self::get($_COOKIE[self::COOKIE]);
         $def = self::current($settings, true);
         $out = '<label class="theme-pick" title="' . self::h(t('Design für dieses Gerät')) . '"><select id="themePick" aria-label="' . self::h(t('Design')) . '"'
              . ($def ? ' data-default-url="' . self::h($def['url']) . '" data-default-mode="' . self::h($def['mode']) . '" data-default-id="' . self::h($def['id']) . '"' : '') . '>';
