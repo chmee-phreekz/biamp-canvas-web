@@ -18,6 +18,7 @@
         'Canvas-Datei hochladen': 'Upload a canvas file',
         'Server nicht erreichbar': 'Server not reachable',
         'nicht ausgeführt': 'not executed',
+        'Element nicht darstellbar': 'Element cannot be displayed',
         'nicht lesbar': 'not readable',
         'Fehler': 'Error',
         'Bereich {0}': 'Range of {0}',

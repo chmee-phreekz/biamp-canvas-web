@@ -150,7 +150,7 @@ return [
     'Keine .bcv-Datei vorhanden' => 'No .bcv file available',
     'Keine Sicherung vorhanden' => 'No backup available',
     'Layout braucht width, height und views' => 'The layout needs width, height and views',
-    'Layout konnte nicht gespeichert werden' => 'The layout could not be saved',
+    'Anfrage von einer fremden Webseite abgelehnt' => 'Request from another website rejected',
     'In der Tesira-Datei wurden keine Module gefunden' => 'No modules found in the Tesira file',
     'Datei nicht lesbar' => 'File not readable',
     'Keine Tesira-Datei (.tmf)' => 'Not a Tesira file (.tmf)',

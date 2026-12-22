@@ -72,7 +72,8 @@
 
     // Bereich neu holen, sobald der Tesira (wieder) da ist
     var wasOk = false;
-    conn.onStatus(function (open, ok) {
+    conn.onStatus(function (state) {
+        var ok = state === 'on';
         if (ok && !wasOk) { build(); }
         wasOk = ok;
     });

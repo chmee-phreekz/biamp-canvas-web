@@ -13,7 +13,8 @@ Tested with Tesira SERVER-IO, firmware 5.7.
 > only to indicate compatibility.
 
 > There is no login. Anyone who can reach the page can control the Tesira, so run it on a
-> trusted local network only.
+> trusted local network only. Requests from other websites are rejected; a reverse proxy in front
+> must therefore pass on the original `Host` header.
 
 ## Pages
 
@@ -79,7 +80,7 @@ Telnet (TTP, port 23) must be enabled on the Tesira. Create a `docker-compose.ym
 ```yaml
 services:
   tesira-web:
-    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.6
+    image: ghcr.io/chmee-phreekz/biamp-canvas-web:0.9.7
     container_name: tesira-web
     ports:
       - "8080:80"
@@ -117,6 +118,8 @@ From a checkout, `docker compose up -d --build` builds the image locally. To try
 device, run `docker compose --profile sim up -d --build` and set the host to `simulator` and
 the port to `2323`.
 
+- Tests need only PHP: `php tests/web.php` (files, pages) and `php tests/bridge.php` (bridge
+  against the simulator, about 30 seconds). GitHub Actions runs both before it builds the image.
 - Every change on `main` raises `VERSION`; GitHub Actions then builds the image and the tag.
 - UI texts are written in German in the code. English translations are in
   `bridge/src/lang/en.php` and `web/public/assets/js/i18n.js`.

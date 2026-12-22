@@ -5,6 +5,9 @@
 (function (global) {
     'use strict';
 
+    var PING = 15000;      // so oft nachfragen, ob die Brücke noch da ist
+    var ANSWER = 8000;     // so lange auf die Antwort warten, dann gilt die Verbindung als tot
+
     function key(tag, attr, index) {
         return tag + '|' + attr + '|' + (index === undefined || index === null ? '' : String(index));
     }
@@ -20,10 +23,43 @@
         this.statusListeners = [];
         this.errorListeners = [];
         this.retryDelay = 1000;
+        this.lastHeard = 0;      // letzte Nachricht der Brücke
+        this.pingAt = 0;
         this.connect();
+
+        var self = this;
+        setInterval(function () { self.checkAlive(); }, PING);
+        // Tablet aufgewacht oder Netz wieder da: sofort prüfen statt auf den Takt zu warten
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) { self.checkAlive(); } });
+        global.addEventListener('online', function () { self.checkAlive(); });
     }
 
-    TesiraConnection.key = key;
+    TesiraConnection.prototype.checkAlive = function () {
+        var self = this, ws = this.ws, now = Date.now();
+        if (!this.open || now < this.pingAt + ANSWER) { return; }
+        this.pingAt = now;
+        this.sendJson({ type: 'ping' });
+        setTimeout(function () {
+            if (self.ws === ws && self.lastHeard < now) { self.lost(ws); }
+        }, ANSWER);
+    };
+
+    /** Verbindung aufgeben und neu aufbauen. Auf das Schließen eines toten Sockets warten Browser zu lange. */
+    TesiraConnection.prototype.lost = function (ws) {
+        if (this.ws !== ws) { return; }
+        ws.onopen = ws.onmessage = ws.onclose = null;
+        try { ws.close(); } catch (e) { /* schon zu */ }
+        this.ws = null;
+        this.open = false;
+        this.tesiraConnected = false;
+        this.emitStatus();
+        var pending = this.pending;
+        this.pending = {};
+        for (var id in pending) {
+            if (pending.hasOwnProperty(id)) { pending[id](false, null, tr('Verbindung zur Brücke getrennt')); }
+        }
+        this.scheduleReconnect();
+    };
 
     TesiraConnection.prototype.connect = function () {
         var self = this;
@@ -37,6 +73,7 @@
         this.ws = ws;
         ws.onopen = function () {
             self.open = true;
+            self.lastHeard = Date.now();
             self.retryDelay = 1000;
             for (var k in self.subs) {
                 if (self.subs.hasOwnProperty(k)) {
@@ -47,22 +84,11 @@
         };
         ws.onmessage = function (ev) {
             var msg;
+            self.lastHeard = Date.now();
             try { msg = JSON.parse(ev.data); } catch (e) { return; }
             self.handle(msg);
         };
-        ws.onclose = function () {
-            self.open = false;
-            self.tesiraConnected = false;
-            self.ws = null;
-            self.emitStatus();
-            for (var id in self.pending) {
-                if (self.pending.hasOwnProperty(id)) {
-                    self.pending[id](false, null, tr('Verbindung zur Brücke getrennt'));
-                }
-            }
-            self.pending = {};
-            self.scheduleReconnect();
-        };
+        ws.onclose = function () { self.lost(ws); };
         ws.onerror = function () { /* onclose folgt */ };
     };
 
@@ -74,6 +100,7 @@
 
     TesiraConnection.prototype.handle = function (msg) {
         var i;
+        if (!msg) { return; }
         if (msg.type === 'status') {
             this.tesiraConnected = !!msg.connected;
             this.configured = msg.configured !== false;
@@ -83,9 +110,7 @@
             var s = this.subs[msg.key];
             if (s) {
                 s.value = msg.value;
-                for (i = 0; i < s.listeners.length; i++) {
-                    s.listeners[i](msg.value);
-                }
+                this.publish(s);
             }
         } else if (msg.type === 'result') {
             var cb = this.pending[msg.id];
@@ -100,15 +125,33 @@
         }
     };
 
-    TesiraConnection.prototype.emitStatus = function () {
-        for (var i = 0; i < this.statusListeners.length; i++) {
-            this.statusListeners[i](this.open, this.tesiraConnected, this.host, this.configured);
-        }
+    /** Zuletzt gemeldeten Wert an alle Beobachter geben (null = unbekannt) */
+    TesiraConnection.prototype.publish = function (s) {
+        var list = s.listeners.slice();
+        for (var i = 0; i < list.length; i++) { list[i](s.value); }
     };
 
+    /** Verbindungszustand: {state: 'off'|'warn'|'on', text, configured} */
+    TesiraConnection.prototype.status = function () {
+        var configured = !this.open || this.configured !== false, host = this.host || '';
+        return {
+            state: !this.open ? 'off' : configured && this.tesiraConnected ? 'on' : 'warn',
+            text: !this.open ? tr('Brücke nicht erreichbar') : !configured ? tr('Tesira-IP nicht eingestellt')
+                : this.tesiraConnected ? tr('Verbunden mit {0}', host) : tr('Warte auf Tesira {0}', host),
+            configured: configured
+        };
+    };
+
+    TesiraConnection.prototype.emitStatus = function () {
+        var st = this.status();
+        for (var i = 0; i < this.statusListeners.length; i++) { this.statusListeners[i](st.state, st.text, st); }
+    };
+
+    /** fn(state, text, status) sofort und bei jeder Änderung */
     TesiraConnection.prototype.onStatus = function (fn) {
         this.statusListeners.push(fn);
-        fn(this.open, this.tesiraConnected, this.host, this.configured);
+        var st = this.status();
+        fn(st.state, st.text, st);
     };
 
     TesiraConnection.prototype.onError = function (fn) {
@@ -148,7 +191,7 @@
         return function () {
             var idx = s.listeners.indexOf(listener);
             if (idx >= 0) { s.listeners.splice(idx, 1); }
-            if (!s.listeners.length) {
+            if (!s.listeners.length && self.subs[k] === s) {
                 delete self.subs[k];
                 self.sendJson({ type: 'unsubscribe', tag: tag, attr: attr, index: s.index });
             }
@@ -166,8 +209,21 @@
         }
     };
 
+    /**
+     * Wert setzen. Schlägt das fehl, bekommen alle Beobachter wieder den letzten Wert des Tesira:
+     * Sonst zeigte z. B. eine Mute-Taste "stumm", obwohl der Kanal offen ist.
+     */
     TesiraConnection.prototype.set = function (tag, attr, index, value, cb) {
-        this.request({ type: 'set', tag: tag, attr: attr, index: String(index || ''), value: value }, cb);
+        var self = this, k = key(tag, attr, index);
+        this.request({ type: 'set', tag: tag, attr: attr, index: String(index || ''), value: value }, function (ok, v, line) {
+            if (!ok && self.subs[k]) { self.publish(self.subs[k]); }
+            if (cb) { cb(ok, v, line); }
+        });
+    };
+
+    /** Preset aufrufen, nach Nummer oder Name */
+    TesiraConnection.prototype.preset = function (id, name, cb) {
+        this.request(id > 0 ? { type: 'preset', preset: id } : { type: 'preset', name: name }, cb);
     };
 
     TesiraConnection.prototype.get = function (tag, attr, index, cb) {

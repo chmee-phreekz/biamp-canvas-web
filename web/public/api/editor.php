@@ -8,55 +8,43 @@
  *   POST Datei "file"     Tesira-Datei (.tmf) ablegen
  *   POST JSON             {name, base, layout, activate} speichern
  */
-require __DIR__ . '/../../lib/TesiraStore.php';
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-
-function out($data, $status = 200)
-{
-    http_response_code($status);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-    exit;
-}
+require __DIR__ . '/../../lib/bootstrap.php';
 
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        if (isset($_FILES['file'])) {
-            $e = $_FILES['file']['error'];
-            if ($e !== UPLOAD_ERR_OK) {
-                throw new RuntimeException($e === UPLOAD_ERR_INI_SIZE ? t('Die Datei ist zu groß') : t('Keine Datei empfangen'));
-            }
-            out(['name' => TesiraStore::store($_FILES['file']['tmp_name'], $_FILES['file']['name'])]);
+        if (strpos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') === 0) {
+            list($tmp, $orig) = uploadedFile();
+            sendJson(['name' => TesiraStore::store($tmp, $orig)]);
         }
         $in = json_decode((string)file_get_contents('php://input'), true);
-        if (!is_array($in) || !isset($in['name'], $in['layout'])) {
-            out(['error' => t('Keine Daten empfangen')], 400);
+        if (!is_array($in) || !isset($in['layout']) || param($in, 'name') === '') {
+            sendJson(['error' => t('Keine Daten empfangen')], 400);
         }
-        $res = CanvasStore::saveEditor($in['name'], $in['layout'], isset($in['base']) ? (string)$in['base'] : '');
+        $res = CanvasStore::saveEditor($in['name'], $in['layout'], param($in, 'base'));
         if (!empty($in['activate'])) {
             CanvasStore::setActive($res['name']);
         }
-        out($res + ['active' => CanvasStore::getActive()]);
+        sendJson($res + ['active' => CanvasStore::getActive()]);
     }
     if (isset($_GET['tesira'])) {
-        $data = TesiraStore::load($_GET['tesira']);
-        $data ? out($data) : out(['error' => t('Tesira-Datei nicht gefunden')], 404);
+        $data = TesiraStore::load(param($_GET, 'tesira'));
+        $data ? sendJson($data) : sendJson(['error' => t('Tesira-Datei nicht gefunden')], 404);
     }
     if (isset($_GET['layout'])) {
-        $name = CanvasStore::cleanName($_GET['layout']);
-        $data = CanvasStore::exists($name) ? CanvasStore::load($name) : null;
+        $name = CanvasStore::cleanName(param($_GET, 'layout'));
+        $data = CanvasStore::load($name);
         if (!CanvasStore::isEditorLayout($data)) {
-            out(['error' => t('Oberfläche nicht gefunden oder nicht aus dem Editor')], 404);
+            sendJson(['error' => t('Oberfläche nicht gefunden oder nicht aus dem Editor')], 404);
         }
-        out(['name' => $name, 'rev' => CanvasStore::revision($name), 'layout' => $data]);
+        sendJson(['name' => $name, 'rev' => CanvasStore::revision($name), 'layout' => $data]);
     }
     if (isset($_GET['canvas'])) {
-        $name = CanvasStore::cleanName($_GET['canvas']);
-        $data = CanvasStore::exists($name) ? CanvasStore::load($name) : null;
+        $name = CanvasStore::cleanName(param($_GET, 'canvas'));
+        $data = CanvasStore::load($name);
         if (!$data || CanvasStore::isEditorLayout($data)) {
-            out(['error' => t('Keine Canvas-Datei vorhanden')], 404);
+            sendJson(['error' => t('Keine Canvas-Datei vorhanden')], 404);
         }
-        out(['name' => $name, 'layout' => $data]);
+        sendJson(['name' => $name, 'layout' => $data]);
     }
     $layouts = $canvas = [];
     foreach (CanvasStore::listFiles() as $f) {
@@ -66,9 +54,12 @@ try {
             $canvas[] = $f['name'];
         }
     }
-    out(['tesira' => TesiraStore::listFiles(), 'layouts' => $layouts, 'canvas' => $canvas, 'active' => CanvasStore::getActive()]);
+    sendJson(['tesira' => TesiraStore::listFiles(), 'layouts' => $layouts, 'canvas' => $canvas, 'active' => CanvasStore::getActive()]);
 } catch (OutOfDateException $e) {
-    out(['error' => $e->getMessage(), 'conflict' => true], 409);
-} catch (Exception $e) {
-    out(['error' => $e->getMessage()], 400);
+    sendJson(['error' => $e->getMessage(), 'conflict' => true], 409);
+} catch (RuntimeException $e) {
+    sendJson(['error' => $e->getMessage()], 400);      // Eingabe nicht brauchbar
+} catch (Throwable $e) {
+    error_log($e);
+    sendJson(['error' => t('Fehler') . ': ' . $e->getMessage()], 500);
 }

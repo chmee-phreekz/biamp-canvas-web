@@ -8,6 +8,7 @@
  * subscribe/unsubscribe (Meter-Attribute liefern zufällige Pegel),
  * Sammel-Attribute levels/mutes (Liste aller Kanäle, wie Level-/Mute-/Meter-Blöcke),
  * DEVICE get version. Unbekannte Blöcke werden automatisch angelegt.
+ * Blöcke mit "ReadOnly" im Namen lehnen jede Änderung ab.
  *   SIM_NO_GROUP=1  levels/mutes ablehnen (-ERR), um die Einzel-Abos zu testen
  *   SIM_LOG=1       jeden empfangenen Befehl ausgeben
  *   SIM_HANG=text   Befehle, die text enthalten, nie beantworten (Fehlerfall testen)
@@ -219,6 +220,9 @@ function handle($id, $line)
                 $idx = implode(' ', $rest);
             }
             $key = "$tag|$attr|$idx";
+            if (stripos($tag, 'readonly') !== false) {
+                return $out . "-ERR INVALID_PARAMETER\r\n";
+            }
             $cur = array_key_exists($key, $state) ? $state[$key] : defaults($tag, $attr, $idx);
             if ($cmd === 'set') {
                 $new = $val;
@@ -233,7 +237,9 @@ function handle($id, $line)
                 $new = max(-100.0, min(12.0, $new));
             }
             $state[$key] = $new;
-            notify($key);
+            if ($new !== $cur) {
+                notify($key);        // unveränderte Werte meldet auch der Tesira nicht
+            }
             return $out . "+OK\r\n";
 
         case 'subscribe':

@@ -166,9 +166,8 @@ var FAKE={gain:0,threshold:-20,gainReduction:0,responseTime:1000,attackTime:10,r
 var fake={subscribe:function(t,a,c,f){var q=String(c||'').split(' ');
     f(/level$/i.test(a)?-18:a==='sourceSelection'||a==='input'?1:FAKE[a]!==undefined?FAKE[a]:a==='numBands'?(byTag[t]||{}).bands||0:
       a==='frequency'?(q.length>1?20*Math.pow(1000,1-(+q[0]-(q[1]==='2'?1:0))/((byTag[t]||{}).bands||2)):1000):q.length>1&&q[0]===q[1]);return function(){}},
-  set:function(){},get:function(){},raw:function(){}},live=null;
-function liveConn(){if(!live){live=new TesiraConnection();live.onStatus(function(open,ok,host,conf){S.link=open&&ok;
-      S.linkText=!open?tr('Brücke nicht erreichbar'):conf===false?tr('Tesira-IP nicht eingestellt'):ok?tr('Verbunden mit {0}',host):tr('Warte auf Tesira {0}',host||'');status()})}return live}
+  set:function(){},get:function(){},preset:function(){}},live=null;
+function liveConn(){if(!live){live=new TesiraConnection();live.onStatus(function(st,text){S.link=st==='on';S.linkText=text;status()})}return live}
 
 /* ---- Zeichnen ---- */
 var root=$('#root'),over=$('#over'),lines=$('#lines'),ghost=$('#ghost'),gx=$('#gx'),gy=$('#gy'),app;
@@ -343,7 +342,7 @@ function textInspector(I,p){var l=el('label','',I,tr('Text')),t=el('textarea',''
   var al=el('label','',r,tr('Ausrichtung')),s=el('select','',al);[['left',tr('Links')],['center',tr('Mitte')],['right',tr('Rechts')]].forEach(function(a){var o=el('option','',s,a[1]);o.value=a[0]});s.value=p.align;s.onchange=function(){save();p.align=s.value;draw()};
   [['bold',tr('Fett')],['frame',tr('Mit Hintergrund')]].forEach(function(a){var c=el('label','chk',I),i=el('input','',c);i.type='checkbox';i.checked=!!p[a[0]];c.appendChild(document.createTextNode(a[1]));i.onchange=function(){save();p[a[0]]=i.checked;draw()}})}
 function del(){if(!S.sel||S.sel==='page')return;save();page().panels=page().panels.filter(function(p){return p.id!==S.sel});S.sel=null;draw()}
-var tt;function toast(s){var t=$('#toast');t.textContent=s;t.style.display='block';clearTimeout(tt);tt=setTimeout(function(){t.style.display='none'},2600)}
+var tt,busy=false;function toast(s){var t=$('#toast');t.textContent=s;t.style.display='block';clearTimeout(tt);tt=setTimeout(function(){t.style.display='none'},2600)}
 
 /* ---- Bedienung ---- */
 document.querySelectorAll('[data-grid]').forEach(function(b){b.onclick=function(){S.grid=+b.dataset.grid;draw()}});
@@ -399,8 +398,8 @@ function openCanvas(name){api('?canvas='+encodeURIComponent(name),null,function(
 function leave(go){if(!S.dirty){go();return}ask({text:tr('Die Änderungen sind noch nicht gespeichert.'),buttons:[[tr('Verwerfen'),'x'],[tr('Speichern'),'s',1]]},function(a){if(a==='x')go();else saveAll(go)})}
 function saveAll(done,activate){if(!S.rev&&!S.name){ask({text:tr('Name der Oberfläche'),value:S.suggest||S.tesira||tr('Oberfläche'),buttons:[[tr('Speichern'),'s',1]]},function(a,n){send(n,'',done,activate)});return}
   if(!S.dirty&&!activate){if(done)done();return}send(S.name,S.rev,done,activate)}
-function send(name,base,done,activate){var stamp=JSON.stringify(S.pages);
-  api('',{name:name,base:base,layout:layout(true),activate:!!activate},function(err,d){
+function send(name,base,done,activate){if(busy)return;busy=true;var stamp=JSON.stringify(S.pages);   // zweimal Strg+S: nur einmal speichern
+  api('',{name:name,base:base,layout:layout(true),activate:!!activate},function(err,d){busy=false;
     if(err&&d.conflict){ask({text:err+' '+tr('Überschreiben? Die vorherige Fassung bleibt als Sicherung erhalten.'),buttons:[[tr('Anders benennen'),'n'],[tr('Überschreiben'),'o',1]]},function(a){
         if(a==='n')ask({text:tr('Name der Oberfläche'),value:name+' 2',buttons:[[tr('Speichern'),'s',1]]},function(b,n){send(n,'',done,activate)});
         else api('?layout='+encodeURIComponent(name),null,function(e,c){if(e)toast(e);else send(name,c.rev,done,activate)})});return}

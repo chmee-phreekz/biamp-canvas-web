@@ -1,40 +1,14 @@
 <?php
 // Editor: Oberflächen aus den Modulen einer Tesira-Datei bauen.
-foreach ([__DIR__ . '/../bridge/src', __DIR__ . '/../../bridge/src'] as $lib) {
-    if (is_file($lib . '/Settings.php')) {
-        require_once $lib . '/Settings.php';
-        require_once $lib . '/Version.php';
-        require_once $lib . '/Themes.php';
-        break;
-    }
-}
-$themeSettings = Settings::load();
-Themes::handleQuery();
-Lang::handleQuery();
-$theme = Themes::current($themeSettings);
-header('Content-Type: text/html; charset=utf-8');
-$h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
-$v = '?v=' . rawurlencode(Version::get());
-$name = isset($_GET['name']) && is_string($_GET['name']) ? $_GET['name'] : '';
-$canvas = isset($_GET['canvas']) && is_string($_GET['canvas']) ? $_GET['canvas'] : '';
-?><!DOCTYPE html>
-<html lang="<?php echo Lang::current(); ?>"<?php echo Themes::htmlAttrs($themeSettings); ?>>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Editor – Tesira Web</title>
-<?php echo Themes::iconTags($v); ?>
-<link rel="stylesheet" href="assets/fonts/fonts.css<?php echo $v; ?>">
-<link rel="stylesheet" href="assets/css/canvas.css<?php echo $v; ?>">
-<?php if ($theme): ?>
-<meta name="color-scheme" content="<?php echo $theme['mode'] === 'light' ? 'light' : 'dark'; ?>">
-<link rel="stylesheet" id="theme-css" href="<?php echo $h($theme['url']); ?>">
-<?php endif; ?>
-<link rel="stylesheet" href="assets/css/editor.css<?php echo $v; ?>">
+require __DIR__ . '/../lib/bootstrap.php';
+$settings = Page::begin();
+Page::head('Editor – Tesira Web', $settings, true);
+?>
+<link rel="stylesheet" href="assets/css/editor.css<?php echo Page::v(); ?>">
 </head>
-<body data-name="<?php echo $h($name); ?>" data-canvas="<?php echo $h($canvas); ?>">
+<body data-name="<?php echo h(param($_GET, 'name')); ?>" data-canvas="<?php echo h(param($_GET, 'canvas')); ?>">
 <header class="bar">
-    <?php echo Themes::logoHtml($v, 'index.php'); ?>
+    <?php echo Themes::logoHtml(Page::v(), 'index.php'); ?>
 
     <a class="back" href="canvas.php" title="<?php echo t('Zurück zu den Dateien'); ?>" aria-label="<?php echo t('Zurück zu den Dateien'); ?>">‹</a>
     <h1>Editor</h1>
@@ -72,12 +46,4 @@ $canvas = isset($_GET['canvas']) && is_string($_GET['canvas']) ? $_GET['canvas']
 </main>
 <div class="fly" id="fly"></div>
 <dialog class="dlg" id="dlg"><form></form></dialog>
-<script src="assets/js/i18n.js<?php echo $v; ?>"></script>
-<script src="assets/js/tesira.js<?php echo $v; ?>"></script>
-<script src="assets/js/canvas.js<?php echo $v; ?>"></script>
-<script src="assets/js/canvas-graph.js<?php echo $v; ?>"></script>
-<script src="assets/js/optimize.js<?php echo $v; ?>"></script>
-<script src="assets/js/modules.js<?php echo $v; ?>"></script>
-<script src="assets/js/editor.js<?php echo $v; ?>"></script>
-</body>
-</html>
+<?php Page::end(['ui', 'canvas', 'canvas-graph', 'optimize', 'modules', 'editor']);

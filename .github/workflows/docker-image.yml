@@ -19,7 +19,23 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax
+        run: |
+          git ls-files '*.php' | xargs -n1 php -l > /dev/null
+          for f in web/public/assets/js/*.js; do node --check "$f"; done
+      - name: Dateiablage und Seiten
+        run: php tests/web.php
+      - name: Brücke gegen den Simulator
+        run: php tests/bridge.php
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
