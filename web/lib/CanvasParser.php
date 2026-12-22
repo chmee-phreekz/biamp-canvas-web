@@ -12,7 +12,7 @@
  */
 class CanvasParser
 {
-    const VERSION = 2;
+    const VERSION = 3;
 
     const MARK = "\x82\x39\x31\x31";
 
@@ -27,14 +27,44 @@ class CanvasParser
         'CCtrlFrameOb'        => 'frame',
         'CCtrlPagerOb'        => 'pager',
         'CCtrlGridOb'         => 'grid',
+        'CCtrlLEDOb'          => 'lamp',
+        'CCtrlGraphOb'        => 'graph',
     ];
 
-    /** Bekannte Attribut-Codes aus der Datei */
+    /**
+     * Attribut-Codes aus der Datei => TTP-Attribut. Der Blocktyp steht ebenfalls im Objekt
+     * (202 Standard Mixer, 503 4-Way Crossover …); Ausnahmen je Blocktyp in attribute().
+     */
     private static $attrCodes = [
-        600  => 'level',
+        200  => 'inputLevel',
+        201  => 'outputLevel',
+        202  => 'inputMute',
+        203  => 'outputMute',
+        307  => 'bypass',
+        312  => 'synchronize',
+        401  => 'threshold',
+        405  => 'responseTime',
+        418  => 'gainReduction',
         500  => 'mute',
+        600  => 'level',
+        601  => 'delay',
+        700  => 'invert',
+        701  => 'gain',
+        702  => 'phantomPower',
+        708  => 'peak',
         2000 => 'sourceSelection',
         2001 => 'sourceLevel',
+        65291 => 'mute',            // gekoppelte Kanäle (Stereo)
+        65292 => 'level',
+    ];
+
+    /** Attribute ohne Subscription im TTP: werden regelmäßig abgefragt ("poll"). */
+    private static $pollAttrs = ['bypass', 'synchronize', 'threshold', 'responseTime', 'delay', 'gain', 'outputInvert'];
+
+    /** Kurven-Objekte: Blocktyp => Art; Filter nach Beschriftung (Low/High) */
+    private static $graphTypes = [
+        301 => 'peq', 302 => 'geq', 303 => 'fbs', 401 => 'hp', 402 => 'lp', 403 => 'highshelf', 404 => 'lowshelf',
+        405 => 'allpass', 501 => 'xover', 502 => 'xover', 503 => 'xover',
     ];
 
     private $d;
@@ -96,7 +126,18 @@ class CanvasParser
                     $result['height'] = max($result['height'], $o['h']);
                 }
             }
-            $result['views'][] = ['id' => $v['id'], 'name' => $v['name'], 'objects' => $list];
+            // Seite ohne Rahmen, die über die Fläche hinausreicht: eigene Größe
+            $view = ['id' => $v['id'], 'name' => $v['name']];
+            $right = $bottom = 0;
+            foreach ($list as $o) {
+                $right = max($right, $o['x'] + $o['w']);
+                $bottom = max($bottom, $o['y'] + $o['h']);
+            }
+            if ($right > $result['width'] || $bottom > $result['height']) {
+                $view['width'] = max($result['width'], $right + 20);
+                $view['height'] = max($result['height'], $bottom + 20);
+            }
+            $result['views'][] = $view + ['objects' => $list];
         }
         unset($result['warnings']);
         $result['warnings'] = $this->warnings;
@@ -289,52 +330,54 @@ class CanvasParser
             $dspBody = substr($seg, $after);
         }
 
-        // Kanal und Attribut-Code am Ende des Objekts
-        $endMark = str_repeat("\xff", 8) . "\x00\x00\x00\x00" . self::MARK . self::MARK;
-        $em = strrpos($seg, $endMark);
-        if ($em !== false && $em >= 8) {
-            $code = unpack('l', substr($seg, $em - 8, 4))[1];
-            $ch = unpack('l', substr($seg, $em - 4, 4))[1];
-            if (isset(self::$attrCodes[$code])) {
-                $obj['attr'] = self::$attrCodes[$code];
+        // Blocktyp: Marke, int32 Typ, Nullen, 48000 (Abtastrate)
+        $block = 0;
+        if (preg_match('/\x82911(..\x00\x00)\x00{29,37}\x80\xbb\x00\x00/s', $dspBody, $bm)) {
+            $block = unpack('V', $bm[1])[1];
+            $obj['block'] = $block;
+        }
+
+        // Kanal und Attribut-Code am Ende des Objekts; danach die Aktion (nur Taster)
+        $code = 0;
+        $action = 0;
+        if (preg_match_all('/(.{4})(.{4})\xff{8}(..\x00\x00)\x82911\x82911/s', $seg, $em, PREG_SET_ORDER)) {
+            $end = $em[count($em) - 1];
+            $code = unpack('l', $end[1])[1];
+            $ch = unpack('l', $end[2])[1];
+            $action = unpack('V', $end[3])[1];
+            if ($type !== 'graph' && $type !== 'button') {
+                $obj['code'] = $code;
+                if ($ch >= 0 && $ch < 1000) {
+                    $obj['ch'] = $ch + 1;
+                }
             }
-            $obj['code'] = $code;
-            if ($ch >= 0 && $ch < 1000) {
-                $obj['ch'] = $ch + 1;
-            }
+        }
+        if (isset($obj['tag']) && in_array($type, ['fader', 'edit', 'editspin', 'toggle', 'meter', 'lamp'], true)) {
+            $this->attribute($obj, $code, $block);
         }
 
         switch ($type) {
             case 'fader':
             case 'edit':
+            case 'editspin':
                 $this->parseRange($obj, $dspBody);
-                if (!isset($obj['attr'])) {
-                    $obj['attr'] = 'level';
-                }
                 break;
-            case 'toggle':
-                if (!isset($obj['attr'])) {
-                    $obj['attr'] = 'mute';
-                }
+            case 'button':
+                $this->parseButton($obj, $seg, $action);
                 break;
-            case 'meter':
-                $obj['attr'] = 'level';
+            case 'graph':
+                $obj['eq'] = isset(self::$graphTypes[$block]) ? self::$graphTypes[$block] : '';
                 break;
             case 'grid':
-                $this->parseGrid($obj, $dspBody);
+                if ($code !== 210 && $code !== 218) {
+                    $this->parseGrid($obj, $dspBody);
+                }
                 if (!isset($obj['items'])) {
                     // Raster auf Mixer/Router: Kreuzungspunkte
                     $obj['t'] = 'matrix';
-                    unset($obj['attr']);
                     $this->parseMatrix($obj, $dspBody);
-                } elseif (!isset($obj['attr'])) {
+                } else {
                     $obj['attr'] = 'sourceSelection';
-                }
-                break;
-            case 'editspin':
-                $this->parseRange($obj, $dspBody);
-                if (!isset($obj['attr'])) {
-                    $obj['attr'] = 'sourceLevel';
                 }
                 break;
             case 'pager':
@@ -376,9 +419,79 @@ class CanvasParser
         return [self::text($cap), self::text($type)];
     }
 
+    /** TTP-Attribut eines Bedienelements; "na" = im Text Protocol nicht vorhanden oder unbekannt. */
+    private function attribute(array &$obj, $code, $block)
+    {
+        $attr = isset(self::$attrCodes[$code]) ? self::$attrCodes[$code] : null;
+        $crossover = $block >= 501 && $block <= 503;
+        if ($crossover && $code === 700) {
+            $attr = 'outputInvert';
+        } elseif ($code === 607) {
+            $attr = $block === 607 ? 'activeLED' : 'present';   // Peak Limiter / Signal Present Meter
+        } elseif ($block === 606) {
+            // Kompressor: Threshold und Ratio gibt es im TTP nicht, Bypass gilt für den ganzen Block
+            $attr = $code === 307 ? 'bypass' : null;
+        }
+        if ($attr === null) {
+            $obj['na'] = true;
+            if ($block !== 606) {
+                $this->warnings[] = "{$obj['tag']}: Attribut $code (Block $block) unbekannt";
+            }
+            return;
+        }
+        $obj['attr'] = $attr;
+        if ($attr === 'bypass') {
+            unset($obj['ch']);
+        }
+        if (in_array($attr, self::$pollAttrs, true)
+            || (($crossover || $block === 201) && $code >= 200 && $code <= 203)) {
+            $obj['poll'] = true;
+        }
+        if ($attr === 'gain') {
+            $obj['step'] = 6;
+        }
+        if ($attr === 'gainReduction') {
+            $obj['min'] = -30;   // Absenkung in dB
+            $obj['max'] = 0;
+        }
+    }
+
+    /**
+     * Taster. Aktion 0x100F = Preset: ID vor dem Endblock, Name danach. Die ID in der Canvas-Datei
+     * weicht von der im Tesira ab (Beispiel: 1000 statt 1001), deshalb gilt der Name.
+     */
+    private function parseButton(array &$obj, $seg, $action)
+    {
+        if ($action === 0x100F) {
+            if (preg_match('/\xff{8}\x0f\x10\x00\x00\x82911\x82911(.)/s', $seg, $m, PREG_OFFSET_CAPTURE)) {
+                $name = self::text(substr($seg, $m[1][1] + 1, ord($m[1][0])));
+                if ($name !== '') {
+                    $obj['presetName'] = $name;
+                    if (!isset($obj['cap']) || $obj['cap'] === '' || $obj['cap'] === '?') {
+                        $obj['cap'] = $name;
+                    }
+                }
+            }
+        } elseif (isset($obj['tag'])) {
+            $obj['na'] = true;       // Command String senden, Feedback Suppressor zurücksetzen: nicht im TTP
+        }
+    }
+
     /** Minimum/Maximum (float) eines Faders oder Eingabefelds. */
     private function parseRange(array &$obj, $body)
     {
+        // Zahlenfelder: Marke, int Nachkommastellen, float Minimum, float Maximum
+        $p = strpos($body, self::MARK);
+        if ($p !== false && $obj['t'] !== 'fader' && strlen($body) >= $p + 16) {
+            $a = unpack('g', substr($body, $p + 8, 4))[1];
+            $b = unpack('g', substr($body, $p + 12, 4))[1];
+            if (unpack('V', substr($body, $p + 4, 4))[1] <= 6 && is_finite($a) && is_finite($b)
+                && $a < $b && abs($a) < 1e6 && abs($b) < 1e6 && ($b - $a) > 0.01) {
+                $obj['min'] = round($a, 2);
+                $obj['max'] = round($b, 2);
+                return;
+            }
+        }
         // Suche das erste plausible float-Paar min < max
         $n = min(strlen($body) - 8, 200);
         for ($i = 0; $i <= $n; $i += 1) {
@@ -449,7 +562,7 @@ class CanvasParser
      * Nach Marke + Blocktyp: int Spalten (Ausgänge), int Zeilen (Eingänge), int ?,
      * Farbe an, Farbe aus, str Spaltentitel ("Bus"), str Zeilentitel ("CH"),
      * int Kopfhöhe, int Beschriftungsbreite, int n + n Spaltennamen, int m + m Zeilennamen.
-     * Blocktyp 202 = Standard Mixer, 203 = Matrix Mixer, 701 = Router.
+     * Blocktyp 201 = Auto Mixer, 202 = Standard Mixer, 203 = Matrix Mixer, 701 = Router.
      */
     private function parseMatrix(array &$obj, $body)
     {
@@ -506,7 +619,13 @@ class CanvasParser
             $mode = 'xp';
             $attr = 'crosspoint';
         }
+        if ($block === 201) {
+            $mode = 'auto';          // Automixer: ein Ausgang, Index ist nur der Kanal
+        }
         $obj['attr'] = $attr;
+        if ($mode === 'auto') {
+            $obj['poll'] = true;
+        }
         $obj['mx'] = [
             'mode' => $mode,
             'rowTitle' => self::text($rowTitle),

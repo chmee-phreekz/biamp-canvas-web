@@ -16,6 +16,7 @@ header('Content-Type: text/html; charset=utf-8');
 $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 $v = '?v=' . rawurlencode(Version::get());
 $name = isset($_GET['name']) && is_string($_GET['name']) ? $_GET['name'] : '';
+$canvas = isset($_GET['canvas']) && is_string($_GET['canvas']) ? $_GET['canvas'] : '';
 ?><!DOCTYPE html>
 <html lang="<?php echo Lang::current(); ?>"<?php echo Themes::htmlAttrs($themeSettings); ?>>
 <head>
@@ -30,7 +31,7 @@ $name = isset($_GET['name']) && is_string($_GET['name']) ? $_GET['name'] : '';
 <?php endif; ?>
 <link rel="stylesheet" href="assets/css/editor.css<?php echo $v; ?>">
 </head>
-<body data-name="<?php echo $h($name); ?>">
+<body data-name="<?php echo $h($name); ?>" data-canvas="<?php echo $h($canvas); ?>">
 <header class="bar">
     <a class="back" href="canvas.php" title="<?php echo t('Zurück zu den Dateien'); ?>" aria-label="<?php echo t('Zurück zu den Dateien'); ?>">‹</a>
     <h1>Editor</h1>
@@ -71,6 +72,8 @@ $name = isset($_GET['name']) && is_string($_GET['name']) ? $_GET['name'] : '';
 <script src="assets/js/i18n.js<?php echo $v; ?>"></script>
 <script src="assets/js/tesira.js<?php echo $v; ?>"></script>
 <script src="assets/js/canvas.js<?php echo $v; ?>"></script>
+<script src="assets/js/canvas-graph.js<?php echo $v; ?>"></script>
+<script src="assets/js/optimize.js<?php echo $v; ?>"></script>
 <script src="assets/js/modules.js<?php echo $v; ?>"></script>
 <script src="assets/js/editor.js<?php echo $v; ?>"></script>
 </body>

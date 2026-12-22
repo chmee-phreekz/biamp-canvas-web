@@ -58,6 +58,8 @@ button,input,select{font:inherit;color:inherit}
 .insp{position:relative;flex:none;max-height:55%;overflow:auto;background:var(--e-panel);border-top:2px solid var(--e-acc);padding:14px;display:none;gap:11px}
 .insp.on{display:grid}.insp code{color:var(--e-acc);word-break:break-all}.insp p{margin:0;color:var(--e-dim);font-size:13px}
 .insp input[type=text]{width:100%;padding:7px 9px;border-radius:7px;border:1px solid var(--e-line);background:var(--e-bg)}
+.insp textarea,.insp input[type=number],.insp select{width:100%;padding:7px 9px;border-radius:7px;border:1px solid var(--e-line);background:var(--e-bg);font:inherit;color:inherit;resize:vertical}
+.insp .names{display:grid;gap:6px}.insp .names summary{cursor:pointer;font-weight:600}.insp .names input{margin-top:6px}
 .insp fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}.insp .row{display:flex;gap:8px}
 .insp .x{position:absolute;right:8px;top:8px;border:0;background:none;cursor:pointer;font-size:18px;width:32px;height:32px}
 .toast{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:30;pointer-events:none}

@@ -72,6 +72,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 <script src="assets/js/i18n.js<?php echo $v; ?>"></script>
 <script src="assets/js/tesira.js<?php echo $v; ?>"></script>
 <script src="assets/js/canvas.js<?php echo $v; ?>"></script>
+<script src="assets/js/canvas-graph.js<?php echo $v; ?>"></script>
 <script src="assets/js/optimize.js<?php echo $v; ?>"></script>
 <script src="assets/js/header.js<?php echo $v; ?>"></script>
 <script src="assets/js/theme.js<?php echo $v; ?>"></script>

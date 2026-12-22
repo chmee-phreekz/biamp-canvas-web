@@ -2,6 +2,27 @@
 
 Versions follow Major.Minor.Patch. The current version is in `VERSION`.
 
+## 0.9.5 – 2026-12-22
+
+- Canvas import reads all control types: signal-present LEDs, response curves, crossovers, EQs and
+  filters, dynamics, delays, AEC inputs, gating and gain-sharing auto mixers, inverts. Layouts
+  that were not edited by hand are re-created automatically.
+- Preset buttons from Canvas files now recall their preset (by name). They had no function before.
+- Editor panels for all modules that can be controlled over the Tesira Text Protocol, including
+  ducker and AGC, which Biamp Canvas does not offer.
+- Editor: imported canvas files can be taken over and edited (move, resize, rename). The original
+  file stays unchanged.
+- Editor: every single name in a panel can be changed (inputs, outputs, channels, presets), in the
+  properties or by double-click. New text fields.
+- Response curves for EQs, filters, crossovers and feedback suppressors, calculated from the
+  parameters on the device.
+- Attributes without subscription (bypass, threshold, frequency etc.) are queried every few
+  seconds with low priority, and right after a change.
+- Controls the protocol does not offer (compressor threshold and ratio, sending command strings)
+  are shown greyed out.
+- Optimized view: labels shrink instead of being cut off, buttons and fields no longer overlap in
+  narrow channels, very wide pages wrap instead of becoming tiny.
+
 ## 0.9.4 – 2026-12-21
 
 - The app is available in German and English. It follows the browser language; the default can

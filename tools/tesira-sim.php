@@ -4,7 +4,7 @@
  *
  *   php tools/tesira-sim.php [listen]   (Standard 0.0.0.0:2323)
  *
- * Kann: Telnet-Optionsverhandlung, Echo, get/set/increment/decrement/toggle,
+ * Kann: Telnet-Optionsverhandlung, Presets, Echo, get/set/increment/decrement/toggle,
  * subscribe/unsubscribe (Meter-Attribute liefern zufällige Pegel),
  * Sammel-Attribute levels/mutes (Liste aller Kanäle, wie Level-/Mute-/Meter-Blöcke),
  * DEVICE get version. Unbekannte Blöcke werden automatisch angelegt.
@@ -28,7 +28,7 @@ $state = [];        // "tag|attr|index" => value
 $clients = [];      // id => [stream, buf, subs => [token => [key, rate, next, isMeter]]]
 $nextId = 1;
 
-function defaults($tag, $attr)
+function defaults($tag, $attr, $idx = '')
 {
     switch ($attr) {
         case 'level': return -20.0;
@@ -38,8 +38,43 @@ function defaults($tag, $attr)
         case 'label': return $tag;
         case 'state': return false;
         case 'sourceSelection': return 1;
-        default: return 0;
+        case 'numBands': return stripos($tag, 'Graphic') !== false ? 31 : (stripos($tag, 'Crossover1') !== false ? 4
+            : (stripos($tag, 'Crossover') !== false ? 2 : 5));
+        case 'filterType': return 'LINKWITZ_RILEY';
+        case 'slope': return 24;
+        case 'bandwidth': return 1.0;
+        case 'frequency': return simFrequency($tag, $idx);
+        case 'gain': return stripos($tag, 'Aec') !== false ? 30.0 : round(8 * sin(1.7 * (int)$idx + 1), 1);
+        case 'gainReduction': return -6.0;
+        case 'responseTime': case 'releaseTime': return 1000.0;
+        case 'threshold': return -10.0;
     }
+    if (preg_match('/level$/i', $attr)) {
+        return -20.0;
+    }
+    if (preg_match('/mute$|invert$|bypass|crosspoint|phantomPower|synchronize|limiter|activeLED|peak/i', $attr)) {
+        return $attr === 'crosspoint' && $idx === '1';
+    }
+    return $attr === 'present' ? (int)$idx % 3 !== 0 : 0;
+}
+
+/** EQ: Bänder über den Bereich verteilt; Crossover: Band 1 = höchstes, Filter 1 = Hochpass */
+function simFrequency($tag, $idx)
+{
+    $p = array_map('intval', explode(' ', $idx));
+    if (isset($p[1])) {
+        $n = defaults($tag, 'numBands');
+        return round(20 * pow(1000, ($n - $p[0] + ($p[1] === 2 ? 1 : 0)) / $n), 1);
+    }
+    return $idx === '' ? 1000.0 : round(20 * pow(1000, $p[0] / 6), 1);
+}
+
+/** Attribute, die der Tesira laut Protokollbeschreibung nicht abonnieren lässt */
+function noSubscribe($tag, $attr)
+{
+    return in_array($attr, ['bypass', 'bypassAll', 'synchronize', 'threshold', 'responseTime', 'attackTime', 'releaseTime',
+        'makeupGain', 'delay', 'gain', 'frequency', 'bandwidth', 'slope', 'filterType', 'numBands', 'outputInvert'], true)
+        || (stripos($tag, 'Crossover') !== false);
 }
 
 function isMeter($tag, $attr)
@@ -140,6 +175,14 @@ function handle($id, $line)
     if ($tag === 'DEVICE' && $cmd === 'get') {
         return $out . "+OK \"value\":\"5.7.0.0 (Simulator)\"\r\n";
     }
+    if ($tag === 'DEVICE' && strncmp($cmd, 'recallPreset', 12) === 0) {
+        echo "Preset: $line\n";
+        return $out . "+OK\r\n";
+    }
+    if (preg_match('/^(\S+) set unitsDelay \{"units":MILLISECOND "delay":([\d.]+)\}$/', $line, $m)) {
+        $state[$m[1] . '|delay|'] = (float)$m[2];
+        return $out . "+OK\r\n";
+    }
     if ($tag === 'SESSION') {
         return $out . "+OK\r\n";
     }
@@ -160,7 +203,7 @@ function handle($id, $line)
             $idx = implode(' ', array_filter($rest, 'is_numeric'));
             $key = "$tag|$attr|$idx";
             if (!array_key_exists($key, $state)) {
-                $state[$key] = isMeter($tag, $attr) ? meterValue() : defaults($tag, $attr);
+                $state[$key] = isMeter($tag, $attr) ? meterValue() : defaults($tag, $attr, $idx);
             }
             return $out . '+OK "value":' . fmt($state[$key]) . "\r\n";
 
@@ -176,7 +219,7 @@ function handle($id, $line)
                 $idx = implode(' ', $rest);
             }
             $key = "$tag|$attr|$idx";
-            $cur = array_key_exists($key, $state) ? $state[$key] : defaults($tag, $attr);
+            $cur = array_key_exists($key, $state) ? $state[$key] : defaults($tag, $attr, $idx);
             if ($cmd === 'set') {
                 $new = $val;
             } elseif ($cmd === 'increment') {
@@ -212,6 +255,9 @@ function handle($id, $line)
             }
             $idx = implode(' ', $nums);
             $key = "$tag|$attr|$idx";
+            if (noSubscribe($tag, $attr)) {
+                return $out . "-ERR SUBSCRIBE not supported: {\"attribute\":\"$attr\"}\r\n";
+            }
             $meter = isMeter($tag, $attr);
             if (isset(GROUP[$attr])) {
                 $c['subs'][$token] = ['key' => $key, 'rate' => max(20, $rate) / 1000, 'next' => 0,
@@ -219,7 +265,7 @@ function handle($id, $line)
                 return $out . "+OK\r\n" . publish($token, groupValue($tag, $attr));
             }
             if (!array_key_exists($key, $state)) {
-                $state[$key] = $meter ? meterValue() : defaults($tag, $attr);
+                $state[$key] = $meter ? meterValue() : defaults($tag, $attr, $idx);
             }
             $c['subs'][$token] = ['key' => $key, 'rate' => max(20, $rate) / 1000, 'next' => 0, 'meter' => $meter];
             return $out . "+OK\r\n" . publish($token, $state[$key]);

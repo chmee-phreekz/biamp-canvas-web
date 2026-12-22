@@ -15,7 +15,7 @@
     'use strict';
 
     var SNAP = 4, MAX_SCALE = 1.6, MARGIN = 16, MIN_FONT = 11, CARD_PAD = 10, CARD_HEAD = 30, GAP = 18;
-    var INTERACTIVE = { fader: 1, toggle: 1, edit: 1, editspin: 1, meter: 1, grid: 1, matrix: 1, button: 1 };
+    var INTERACTIVE = { fader: 1, toggle: 1, edit: 1, editspin: 1, meter: 1, grid: 1, matrix: 1, button: 1, lamp: 1, graph: 1 };
 
     function copy(o) { return JSON.parse(JSON.stringify(o)); }
 
@@ -86,25 +86,28 @@
      *  - Elemente, die sich berühren (bis 6 px), oder die untereinander in einer
      *    Spalte stehen (bis 40 px Abstand), gehören zusammen.
      * Gruppen-Beschriftungen werden zum Kartentitel.
+     * strict: Inhalte verschiedener Gruppen bleiben getrennt, auch wenn sie dicht beieinander liegen.
      */
-    function buildCards(objects) {
+    function buildCards(objects, strict) {
         var n = objects.length, parent = [], i, j;
         for (i = 0; i < n; i++) { parent.push(i); }
         function find(i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
         function unite(a, b) { parent[find(a)] = find(b); }
 
+        var boxed = {};
         // Gruppen/Rahmen, die nichts enthalten, sind nur Beschriftungen
         for (i = 0; i < n; i++) {
             var c = objects[i];
             c._box = false;
             if (isContainer(c)) {
-                for (j = 0; j < n; j++) { if (inside(objects[j], c)) { unite(i, j); c._box = true; } }
+                for (j = 0; j < n; j++) { if (inside(objects[j], c)) { unite(i, j); c._box = true; boxed[j] = 1; } }
             }
         }
         for (i = 0; i < n; i++) {
             for (j = i + 1; j < n; j++) {
                 var a = objects[i], b = objects[j];
                 if (a._box || b._box) { continue; }
+                if (strict && (boxed[i] || boxed[j]) && find(i) !== find(j)) { continue; }
                 var g = gap(a, b);
                 var oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
                 if ((g.x <= 6 && g.y <= 6) ||
@@ -287,7 +290,7 @@
     }
 
     /** Umbrechen für Hochformat/Handy: Karten fließen in Zeilen, senkrecht scrollbar. */
-    function layoutFlow(view, cards, data, availH) {
+    function layoutFlow(view, cards, data, availH, normal) {
         if (!cards.length) { return; }
         var order = readingOrder(cards), top = pagerBottom(view) + MARGIN;
         var W = data.width - 2 * MARGIN, widest = 0, i, best = null;
@@ -298,7 +301,7 @@
             var p = pack(order, W, s);
             if (top + p.height + MARGIN <= availH) { best = { s: s, p: p }; break; }
         }
-        if (!best) { var s1 = Math.min(1, maxS); best = { s: s1, p: pack(order, W, s1) }; }
+        if (!best) { var s1 = Math.min(normal || 1, maxS); best = { s: s1, p: pack(order, W, s1) }; }
         for (i = 0; i < best.p.pos.length; i++) {
             var q = best.p.pos[i];
             placeCard(q.c, MARGIN + q.x, top + q.y, best.s);
@@ -322,8 +325,8 @@
             var view = data.views[i], cards = [], j, o;
             for (j = 0; j < (view.cards || []).length; j++) {
                 var c = view.cards[j];
-                cards.push({ x: c.x, y: c.y, w: c.w, h: c.h, title: c.title, head: c.head, pad: 0, ix: 0,
-                    cx: c.x, cy: c.y + c.head, plain: false, members: [] });
+                cards.push({ x: c.x, y: c.y, w: c.w, h: c.h, title: c.title, head: c.head || 0, pad: 0, ix: 0,
+                    cx: c.x, cy: c.y + (c.head || 0), plain: !!c.plain, members: [] });
             }
             for (j = 0; j < view.objects.length; j++) {
                 o = view.objects[j];
@@ -390,10 +393,13 @@
                 list.push(o);
             }
             alignView(list);
-            var cards = buildCards(list);
+            // Viel zu breite Seite (alles nebeneinander, ohne Rahmen): umbrechen statt winzig zeigen
+            var wide = (views[i].width || 0) > frameRef.width * 1.5;
+            var cards = buildCards(list, wide);
             views[i].objects = pager.slice();
             data.height = baseH;
-            if (flow) { layoutFlow(views[i], cards, data, baseH); }
+            delete views[i].width; delete views[i].height;
+            if (flow || wide) { layoutFlow(views[i], cards, data, baseH, wide && !flow ? 1.35 : 1); }
             else { layoutKeep(views[i], cards, data); }
             maxH = Math.max(maxH, data.height);
             views[i].cards = [];
@@ -402,6 +408,7 @@
                 for (var k = 0; k < cards[j].members.length; k++) {
                     var m = cards[j].members[k];
                     delete m._fs; delete m._box;
+                    m.panel = j;   // Karte des Elements (der Editor übernimmt sie als Bedienfeld)
                     if (!cards[j].plain) { m.card = true; }
                     views[i].objects.push(m);
                 }
