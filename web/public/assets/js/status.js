@@ -6,20 +6,20 @@
         conn.onStatus(function (bridgeOpen, tesiraOk, host, configured) {
             if (!bridgeOpen) {
                 el.className = 'status off';
-                el.textContent = 'Brücke nicht erreichbar';
+                el.textContent = tr('Brücke nicht erreichbar');
             } else if (configured === false) {
                 el.className = 'status warn';
                 el.innerHTML = '';
                 var a = document.createElement('a');
                 a.href = 'settings.php';
-                a.textContent = 'Tesira-IP einstellen';
+                a.textContent = tr('Tesira-IP einstellen');
                 el.appendChild(a);
             } else if (!tesiraOk) {
                 el.className = 'status warn';
-                el.textContent = 'Warte auf Tesira' + (host ? ' (' + host + ')' : '');
+                el.textContent = tr('Warte auf Tesira {0}', host || '');
             } else {
                 el.className = 'status on';
-                el.textContent = 'Verbunden mit ' + host;
+                el.textContent = tr('Verbunden mit {0}', host);
             }
         });
     }

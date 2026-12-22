@@ -8,15 +8,15 @@
  *   BRIDGE_LISTEN Adresse:Port für WebSocket, Standard 127.0.0.1:8081
  *
  * Nachrichten Browser -> Brücke (JSON):
- *   {"type":"subscribe","tag":"Pemb_BG_Lvl","attr":"level","index":"1","rate":100}
+ *   {"type":"subscribe","tag":"Stage_Lvl","attr":"level","index":"1","rate":100}
  *   {"type":"unsubscribe","tag":"...","attr":"...","index":"..."}
  *   {"type":"set","tag":"...","attr":"level","index":"1","value":-10}
  *   {"type":"get","tag":"...","attr":"maxLevel","index":"1","id":7}
- *   {"type":"raw","cmd":"Pemb_BG_Lvl get level 1","id":8}
+ *   {"type":"raw","cmd":"Stage_Lvl get level 1","id":8}
  *
  * Nachrichten Brücke -> Browser:
  *   {"type":"status","connected":true,"host":"..."}
- *   {"type":"value","key":"Pemb_BG_Lvl|level|1","value":-10}
+ *   {"type":"value","key":"Stage_Lvl|level|1","value":-10}
  *   {"type":"result","id":7,"ok":true,"value":12,"line":"+OK ..."}
  *   {"type":"error","message":"..."}
  */
@@ -241,7 +241,7 @@ $startSubscription = function ($upKey) use (&$ups, &$subs, &$noGroup, &$badCmds,
             }
             return;
         }
-        $msg = json_encode(['type' => 'error', 'key' => $upKey, 'message' => "Subscribe fehlgeschlagen ($upKey): $line"]);
+        $msg = json_encode(['type' => 'error', 'key' => $upKey, 'message' => "Subscribe fehlgeschlagen: $upKey: $line"]);
         foreach (array_keys($u['downs']) as $key) {
             foreach (array_keys(isset($subs[$key]) ? $subs[$key]['clients'] : []) as $cid) {
                 if ($cid !== WARM) {

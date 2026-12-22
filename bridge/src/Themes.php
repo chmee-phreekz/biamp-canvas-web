@@ -18,6 +18,8 @@
  *
  * Auswahl: Standard in settings.json ("theme"), pro Gerät per Cookie überschreibbar.
  */
+require_once __DIR__ . '/Lang.php';
+
 class Themes
 {
     const COOKIE = 'tw_theme';
@@ -186,13 +188,13 @@ class Themes
         $cur = self::current($settings);
         $cookie = isset($_COOKIE[self::COOKIE]) && self::get((string)$_COOKIE[self::COOKIE]);
         $def = self::current($settings, true);
-        $out = '<label class="theme-pick" title="Design für dieses Gerät"><select id="themePick" aria-label="Design"'
+        $out = '<label class="theme-pick" title="' . self::h(t('Design für dieses Gerät')) . '"><select id="themePick" aria-label="' . self::h(t('Design')) . '"'
              . ($def ? ' data-default-url="' . self::h($def['url']) . '" data-default-mode="' . self::h($def['mode']) . '" data-default-id="' . self::h($def['id']) . '"' : '') . '>';
-        $out .= '<option value=""' . ($cookie ? '' : ' selected') . '>Design: Standard</option>';
+        $out .= '<option value=""' . ($cookie ? '' : ' selected') . '>' . self::h(t('Design: Standard')) . '</option>';
         foreach (self::all() as $t) {
             $sel = ($cookie && $cur && $cur['id'] === $t['id']) ? ' selected' : '';
             $out .= '<option value="' . self::h($t['id']) . '" data-url="' . self::h($t['url']) . '" data-mode="' . self::h($t['mode']) . '"' . $sel . '>'
-                  . self::h($t['name']) . ' (' . ($t['mode'] === 'light' ? 'hell' : 'dunkel') . ')</option>';
+                  . self::h(t($t['name'])) . ' (' . ($t['mode'] === 'light' ? t('hell') : t('dunkel')) . ')</option>';
         }
         $out .= '</select></label>';
         return $out;

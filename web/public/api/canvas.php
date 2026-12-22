@@ -7,7 +7,7 @@ header('Cache-Control: no-store');
 $name = isset($_GET['name']) && $_GET['name'] !== '' ? $_GET['name'] : CanvasStore::getActive();
 if ($name === null || !CanvasStore::exists($name)) {
     http_response_code(404);
-    echo json_encode(['error' => 'Keine Canvas-Datei vorhanden']);
+    echo json_encode(['error' => t('Keine Canvas-Datei vorhanden')]);
     exit;
 }
 try {

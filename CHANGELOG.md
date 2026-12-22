@@ -1,68 +1,76 @@
-# Änderungen
+# Changelog
 
-Versionen nach dem Schema Major.Minor.Patch. Die aktuelle Version steht in `VERSION`.
+Versions follow Major.Minor.Patch. The current version is in `VERSION`.
+
+## 0.9.4 – 2026-12-21
+
+- The app is available in German and English. It follows the browser language; the default can
+  be set in the settings, and each device can switch with DE/EN in the header.
+- The settings page links to all other pages (control, canvas files, editor, test).
+- The header of the settings, files and test pages wraps on phones instead of being cut off.
+- The test page starts with `Stage_Lvl` as its example fader.
+- Shorter README in English with screenshots; changelog and theme guide in English.
 
 ## 0.9.3 – 2026-12-21
 
-Nach dem Protokoll vom echten Tesira (5.7) angepasst:
-- Vorab-Abos laufen nur noch im Hintergrund, einzeln und mit niedriger Priorität. Was der
-  Browser gerade anzeigt, wird immer zuerst abgefragt. Bisher standen die Anfragen einer
-  Seite hinter über 1000 Vorab-Abos und kamen erst nach rund 20 s.
-- Ein Befehl nach dem anderen statt bis zu 8 gleichzeitig (der Tesira braucht ca. 18 ms je
-  Abo, gleichzeitiges Senden bringt im LAN nichts und hat ihn zum Stocken gebracht).
-- Meter werden wieder je Kanal abonniert. Audio-Meter lehnen das Sammel-Attribut `levels`
-  ab oder antworten gar nicht. Gebündelt werden nur noch Fader und Mutes.
+Adjusted after a log from a real Tesira (5.7):
+- Advance subscriptions only run in the background, one at a time and with low priority. What
+  the browser is showing is always queried first. Previously, the requests of a page waited
+  behind more than 1000 advance subscriptions and arrived after about 20 s.
+- One command after the other instead of up to 8 at once (the Tesira needs about 18 ms per
+  subscription; sending in parallel gains nothing on a LAN and made it stall).
+- Meters are subscribed per channel again. Audio meters reject the group attribute `levels` or
+  do not answer at all. Only faders and mutes are still grouped.
 
 ## 0.9.2 – 2026-12-21
 
-- Protokoll der Brücke höchstens 60 Zeilen pro Minute (bei ständigen Neuverbindungen schrieb
-  0.9.0 sehr viele Zeilen, damit kommt der Container Manager der Synology schlecht zurecht).
+- The bridge log is limited to 60 lines per minute (with constant reconnects, 0.9.0 wrote so
+  many lines that Synology Container Manager struggled).
 
 ## 0.9.1 – 2026-12-21
 
-- Sicherheitsmodus für die Tesira-Verbindung: Antwortet der Tesira nicht mehr oder trennt er
-  die Verbindung, schaltet die Brücke bis zum Neustart auf einen Befehl nach dem anderen und
-  ohne Vorab-Abos um. Bleibt danach ein einzelnes Abo ohne Antwort, wird nur dieses ausgelassen,
-  statt die Verbindung immer wieder neu aufzubauen. Steht im Protokoll als „Sicherheitsmodus“.
-- Ein Verbindungsabbruch gilt nicht mehr fälschlich als „Sammel-Abo nicht unterstützt“.
-- Zeitüberschreitung erst, wenn der Tesira 5 s lang gar nicht antwortet (ein beschäftigtes
-  Gerät, das eine lange Schlange abarbeitet, wird nicht mehr getrennt).
-- Nach dem Wiederverbinden werden nur noch gebrauchte Abos neu angemeldet.
+- Safe mode for the Tesira connection: if the Tesira stops answering or closes the connection,
+  the bridge switches to one command at a time and no advance subscriptions until it is
+  restarted. If a single subscription still gets no answer, only that one is skipped instead of
+  reconnecting again and again. The log shows this as “Sicherheitsmodus”.
+- A lost connection is no longer mistaken for “group subscription not supported”.
+- Timeout only after the Tesira has not answered at all for 5 s (a busy device working through a
+  long queue is no longer disconnected).
+- After reconnecting, only subscriptions still in use are renewed.
 
 ## 0.9.0 – 2026-12-21
 
-- Editor (`/editor.php`): Tesira-Datei (.tmf) hochladen, alle Module mit Instance Tag
-  erscheinen als Liste (A–Z, nach gleichen Namensanfängen oder nach Art gruppiert) und
-  lassen sich auf Seiten ziehen. Raster 64/128/192 mit Einrasten an Raster und Nachbarn,
-  zwischen Bedienfeldern bleibt immer Abstand. „Alle platzieren“ ordnet eine ganze Gruppe an.
-- Bedienfelder für Level (Fader, Mute, Wert), Quellwahl, Meter, Standard/Matrix Mixer,
-  Router und Presets. „Live bedienen“ probiert die Seite direkt am Gerät aus.
-- Im Hochformat und auf dem Handy brechen die Bedienfelder einer Editor-Seite um.
-- Preset-Taster rufen das Preset am Gerät auf (`DEVICE recallPreset`).
-- Schnelleres Laden: Die Brücke abonniert mehrkanalige Blöcke gebündelt (levels/mutes statt
-  je Kanal), schickt mehrere TTP-Befehle gleichzeitig, hält alle Werte der aktiven
-  Oberfläche (inkl. Kreuzungspunkte) im Voraus aktuell und behält Abos nach einem
-  Seitenwechsel eine Weile, damit Seiten sofort mit Werten erscheinen.
-- Umlaute in Dateinamen bleiben erhalten. Original-Design nutzt die Hintergrundfarbe der Datei.
+- Editor (`/editor.php`): upload a Tesira file (.tmf); all modules with an instance tag are
+  listed (A–Z, grouped by common name prefix, or by type) and can be dragged onto pages. Grid of
+  64/128/192 with snapping to grid and neighbors, always with a gap between panels. “Place all”
+  arranges a whole group.
+- Panels for levels (fader, mute, value), source selection, meters, standard/matrix mixers,
+  routers and presets. “Operate live” tries the page directly on the device.
+- Panels of an editor page reflow in portrait and on phones.
+- Preset buttons recall the preset on the device (`DEVICE recallPreset`).
+- Faster loading: the bridge groups subscriptions of multi-channel blocks (levels/mutes instead
+  of one per channel), sends several TTP commands at once, keeps all values of the active
+  interface (including crosspoints) up to date in advance, and holds subscriptions for a while
+  after a page change so that pages appear with values immediately.
+- Umlauts in file names are kept. The original theme uses the background color from the file.
 
 ## 0.7.4 – 2026-12-21
 
-- Matrix-Mixer: Kreuzungspunkt-Raster auf Standard Mixer, Matrix Mixer und Router werden
-  jetzt gelesen (Zeilen-/Spaltennamen, Titel „CH“/„Bus“) und live bedient: Tippen schaltet
-  einen Punkt, Änderungen von anderen Geräten erscheinen sofort. Im Original- und im
-  optimierten Modus, in allen Designs.
-- Vorhandene, unbearbeitete Layouts werden beim ersten Aufruf automatisch neu erzeugt.
+- Matrix mixers: crosspoint grids on standard mixers, matrix mixers and routers are now read
+  (row/column names, “CH”/“Bus” titles) and operated live: a tap switches a point, and changes
+  from other devices appear immediately. In original and optimized mode, in all themes.
+- Existing unedited layouts are recreated automatically on first use.
 
 ## 0.7.3 – 2026-12-21
 
-Erste Version mit Nummer. Stand:
+First numbered version:
 
-- Docker-Image (Apache + PHP + Tesira-Brücke) für die Synology, Einstellungen im Browser.
-- Import von Biamp-Canvas-Dateien (.bcv) als bearbeitbares JSON-Layout; ein neuer Import
-  überschreibt bearbeitete Layouts nicht.
-- Live-Bedienung über TTP: Fader, Mute, Zahlenfelder, Meter, Quellauswahl, Seitenwahl.
-- Fünf Designs (Original, Art Deco, Ulmer Schule, Clinical Futurism, Dark Industrial).
-- Optimierte Ansicht: Karten, neu gestaltete Bedienelemente, Umbruch auf Tablet und Handy.
-- Kopfzeile in der Oberfläche: Seite, Optimiert, Größe, Design, Vollbild.
-- Versionsanzeige auf allen Seiten, Image-Tags pro Version, verlässliche Update-Anleitung.
-- Getestet mit Biamp Tesira SERVER-IO, Firmware 5.7.
+- Docker image (Apache + PHP + Tesira bridge) for Synology, settings in the browser.
+- Import of Biamp Canvas files (.bcv) as an editable JSON layout; a new import does not
+  overwrite edited layouts.
+- Live control over TTP: faders, mutes, number fields, meters, source selection, pages.
+- Five themes (Original, Art Deco, Ulm School, Clinical Futurism, Dark Industrial).
+- Optimized view: cards, redesigned controls, reflow on tablets and phones.
+- Header in the interface: page, optimized, size, theme, full screen.
+- Version shown on all pages, image tags per version, reliable update instructions.
+- Tested with Biamp Tesira SERVER-IO, firmware 5.7.

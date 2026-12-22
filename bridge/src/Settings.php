@@ -40,6 +40,7 @@ class Settings
             'allowRaw'   => $env('ALLOW_RAW', '1') === '1',
             'theme'      => (string)$env('THEME', 'canvas'),
             'optimizeUi' => $env('OPTIMIZE_UI', '0') === '1',
+            'language'   => (string)$env('UI_LANGUAGE', 'auto'),
         ];
     }
 
@@ -74,19 +75,19 @@ class Settings
         $host = trim((string)(isset($in['tesiraHost']) ? $in['tesiraHost'] : ''));
         if ($host !== '' && !filter_var($host, FILTER_VALIDATE_IP)
             && !preg_match('/^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,62})(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}))*$/', $host)) {
-            $errors['tesiraHost'] = 'Bitte eine gültige IP-Adresse oder einen Hostnamen eingeben.';
+            $errors['tesiraHost'] = t('Bitte eine gültige IP-Adresse oder einen Hostnamen eingeben.');
         }
         $port = isset($in['tesiraPort']) ? $in['tesiraPort'] : 23;
         if (!ctype_digit((string)$port) || (int)$port < 1 || (int)$port > 65535) {
-            $errors['tesiraPort'] = 'Port muss zwischen 1 und 65535 liegen.';
+            $errors['tesiraPort'] = t('Port muss zwischen 1 und 65535 liegen.');
         }
         $rate = isset($in['meterRate']) ? $in['meterRate'] : 100;
         if (!ctype_digit((string)$rate) || (int)$rate < 20 || (int)$rate > 5000) {
-            $errors['meterRate'] = 'Meter-Rate muss zwischen 20 und 5000 ms liegen.';
+            $errors['meterRate'] = t('Meter-Rate muss zwischen 20 und 5000 ms liegen.');
         }
         $theme = trim((string)(isset($in['theme']) ? $in['theme'] : 'canvas'));
         if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', $theme)) {
-            $errors['theme'] = 'Ungültiges Design.';
+            $errors['theme'] = t('Ungültiges Design.');
             $theme = 'canvas';
         }
         $clean = [
@@ -96,6 +97,7 @@ class Settings
             'allowRaw'   => !empty($in['allowRaw']),
             'theme'      => $theme,
             'optimizeUi' => !empty($in['optimizeUi']),
+            'language'   => isset($in['language']) && in_array($in['language'], ['de', 'en'], true) ? $in['language'] : 'auto',
         ];
         return [$clean, $errors];
     }
@@ -122,6 +124,7 @@ class Settings
         $s['meterRate'] = max(20, min(5000, (int)$s['meterRate']));
         $s['allowRaw'] = (bool)$s['allowRaw'];
         $s['optimizeUi'] = !empty($s['optimizeUi']);
+        $s['language'] = in_array($s['language'], ['de', 'en'], true) ? $s['language'] : 'auto';
         $s['theme'] = preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', (string)$s['theme']) ? (string)$s['theme'] : 'canvas';
         return $s;
     }

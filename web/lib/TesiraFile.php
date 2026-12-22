@@ -29,7 +29,7 @@ class TesiraFile
     {
         $raw = @file_get_contents($path);
         if ($raw === false) {
-            throw new RuntimeException('Datei nicht lesbar');
+            throw new RuntimeException(t('Datei nicht lesbar'));
         }
         return (new self())->parse($raw);
     }
@@ -37,11 +37,11 @@ class TesiraFile
     public static function unpackFile($raw)
     {
         if (strlen($raw) < self::HEAD + 18 || substr($raw, 0, 3) !== 'BSF') {
-            throw new RuntimeException('Keine Tesira-Datei (.tmf)');
+            throw new RuntimeException(t('Keine Tesira-Datei (.tmf)'));
         }
         $size = unpack('P', substr($raw, self::HEAD + 5, 8))[1] - self::HEAD;
         if ($size < 1 || $size > self::MAX_SIZE) {
-            throw new RuntimeException('Unerwartete Größe in der Tesira-Datei');
+            throw new RuntimeException(t('Unerwartete Größe in der Tesira-Datei'));
         }
         return Lzma::decode($raw, self::HEAD + 13, ord($raw[self::HEAD]), $size);
     }
